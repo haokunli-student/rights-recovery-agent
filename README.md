@@ -18,9 +18,11 @@ Most people leave hundreds of euros/yuan on the table every year because claimin
 2. **Rule Engine Evaluation (`rules.py`)**: Deterministically checks eligibility, computes recoverable amounts, and calculates statutory/policy claim deadlines.
 3. **Approval-Gated Claim Packets (`claims.py`)**: Drafts formal claim emails / customer-service scripts with regulation citations and evidence checklists. Enforces `approval_required=True, approved=False` so no external claim is ever submitted without human review.
 4. **Calendar Reminder Export (`calendar_export.py`)**: Generates RFC 5545 `.ics` files (importable into Apple Calendar / Google Calendar / Outlook) for every claim or warranty deadline.
-5. **MCP Server (`mcp_server.py`)**: Exposes parsing, evaluation, directory scanning, full-pipeline recovery, and `.ics` generation as MCP tools.
+5. **Local Web UI (`app.py`) & MCP Server (`mcp_server.py`)**:
+   - Drag-and-drop Streamlit dashboard for non-technical users to upload vouchers, inspect recoverable totals, confirm human review, and download claim letters / `.ics` / `.zip` bundles.
+   - FastMCP server exposing parsing, evaluation, directory scanning, full-pipeline recovery, and `.ics` generation.
 
-## Quickstart
+## Quickstart (CLI)
 
 ```bash
 git clone https://github.com/haokunli-student/rights-recovery-agent.git
@@ -40,16 +42,19 @@ python -m rights_agent.cli --offline-demo --as-of 2027-01-01 --out outputs/demo
 
 # Batch-scan a local folder containing mixed .json / .txt / .md / .pdf vouchers
 python -m rights_agent.cli --input ./examples --as-of 2027-01-01 --out outputs/folder_scan
-
-# Scan only top-level folder and fail fast on unreadable files
-python -m rights_agent.cli --input ./my_receipts --no-recursive --strict --out outputs/strict_scan
 ```
 
-Generated artifacts in `--out`:
-- `summary.md` — Executive overview of all recoverable amounts and action items
-- `claims/<voucher_id>.md` — Individual approval-gated claim letters + evidence checklists
-- `reminders.ics` — Importable calendar alerts for claim & warranty deadlines
-- `state.json` — Full structured state and step-by-step Agent execution trace
+## Local Web UI (Streamlit)
+
+```bash
+pip install -e ".[ui,pdf]"
+streamlit run app.py
+```
+
+In the local browser dashboard you can:
+- Run the **Offline Demo (4 Scenarios)** in one click, or drag-and-drop `.pdf` / `.txt` / `.md` / `.json` vouchers.
+- View estimated recoverable totals grouped by currency and per-voucher eligibility breakdown.
+- Review each approval-gated claim letter, tick the human-review confirmation box, and download individual `.md` claim letters, `reminders.ics`, or a full `rights_recovery_bundle.zip`.
 
 ## MCP Server Usage
 

@@ -1,7 +1,9 @@
 """Unit tests for the Personal Rights Recovery Agent."""
 
 import builtins
+import io
 import json
+import zipfile
 from datetime import date
 from pathlib import Path
 from typing import Any, List
@@ -18,6 +20,7 @@ from rights_agent import (
 )
 from rights_agent.parser import load_demo_vouchers, parse_voucher_text
 from rights_agent.rules import evaluate_voucher
+from rights_agent.ui_helpers import build_claims_zip_bytes, parse_uploaded_file_bytes
 
 
 def test_parse_flight_text_snippet() -> None:
@@ -181,7 +184,6 @@ def test_pdf_adapter_missing_pypdf_raises_helpful_error(
 
 
 def test_scan_voucher_directory_mixed_files_recursion_and_skip_errors(tmp_path: Path) -> None:
-    # 1) Top-level JSON voucher
     json_file = tmp_path / "flight.json"
     json_file.write_text(
         json.dumps(
@@ -201,7 +203,6 @@ def test_scan_voucher_directory_mixed_files_recursion_and_skip_errors(tmp_path: 
         encoding="utf-8",
     )
 
-    # 2) Top-level TXT voucher
     txt_file = tmp_path / "jd_order.txt"
     txt_file.write_text(
         "Platform: JD.com\nOrder: JD-9912\nItem: Mechanical Keyboard\n"
@@ -209,10 +210,8 @@ def test_scan_voucher_directory_mixed_files_recursion_and_skip_errors(tmp_path: 
         encoding="utf-8",
     )
 
-    # 3) Unsupported image file (must be ignored silently)
     (tmp_path / "boarding_pass.png").write_bytes(b"\x89PNG\r\n")
 
-    # 4) Nested subdirectory containing a valid PDF and a broken PDF
     nested = tmp_path / "2026-12"
     nested.mkdir()
     good_pdf = nested / "tgv_receipt.pdf"
@@ -225,14 +224,12 @@ def test_scan_voucher_directory_mixed_files_recursion_and_skip_errors(tmp_path: 
             raise ValueError("Corrupted PDF stream")
         return extract_text_from_pdf(path, reader_cls=_FakePdfReader)
 
-    # Non-recursive scan sees only top-level JSON + TXT
     top_only = scan_voucher_directory(
         tmp_path, recursive=False, pdf_extractor=_custom_pdf_extractor, skip_errors=True
     )
     assert len(top_only.records) == 2
     assert len(top_only.skipped_files) == 0
 
-    # Recursive scan loads JSON + TXT + nested good PDF, and records corrupted PDF in skipped_files
     full_scan = scan_voucher_directory(
         tmp_path, recursive=True, pdf_extractor=_custom_pdf_extractor, skip_errors=True
     )
@@ -241,14 +238,49 @@ def test_scan_voucher_directory_mixed_files_recursion_and_skip_errors(tmp_path: 
     assert len(full_scan.skipped_files) == 1
     assert "corrupted.pdf" in full_scan.skipped_files[0]["file"]
 
-    # Strict mode raises on corrupted PDF
     with pytest.raises(ValueError, match="Corrupted PDF stream"):
         scan_voucher_directory(
             tmp_path, recursive=True, pdf_extractor=_custom_pdf_extractor, skip_errors=False
         )
 
-    # End-to-end evaluation of scanned records:
-    # Air France short-haul (250 EUR) + SNCF 125 min = 50% of 80 EUR (40 EUR) = 290 EUR; JD = 100 CNY
     agent = RightsRecoveryAgent(as_of=date(2027, 1, 1))
     result = agent.run(full_scan.records)
     assert result.total_recoverable_by_currency == {"EUR": 290.0, "CNY": 100.0}
+
+
+def test_ui_helpers_upload_parsing_and_zip_bundle() -> None:
+    # 1) Uploaded TXT bytes
+    txt_records = parse_uploaded_file_bytes(
+        "air_france.txt",
+        b"Airline: Air France\nFlight AF1532 on 2026-12-20\nPaid: EUR 245\nDelayed 215 min, distance 2100 km",
+    )
+    assert len(txt_records) == 1
+    assert txt_records[0].category == "flight"
+
+    # 2) Uploaded PDF bytes (using fake pypdf-compatible reader)
+    pdf_records = parse_uploaded_file_bytes(
+        "sncf_ticket.pdf",
+        b"%PDF-1.4\n",
+        pdf_extractor=lambda p: extract_text_from_pdf(p, reader_cls=_FakePdfReader),
+    )
+    assert len(pdf_records) == 1
+    assert pdf_records[0].category == "rail"
+
+    # 3) Unsupported extension raises ValueError
+    with pytest.raises(ValueError, match="Unsupported file type"):
+        parse_uploaded_file_bytes("receipt.png", b"\x89PNG")
+
+    # 4) ZIP bundle contains summary.md, reminders.ics, state.json, and all claims/*.md
+    agent = RightsRecoveryAgent(as_of=date(2027, 1, 1))
+    result = agent.run(load_demo_vouchers())
+    zip_bytes = build_claims_zip_bytes(result)
+
+    with zipfile.ZipFile(io.BytesIO(zip_bytes), mode="r") as zf:
+        names = set(zf.namelist())
+        assert "summary.md" in names
+        assert "reminders.ics" in names
+        assert "state.json" in names
+        assert "claims/FLT-EU261-01.md" in names
+        assert "claims/RAIL-SNCF-02.md" in names
+        assert "claims/SHOP-PP-03.md" in names
+        assert "claims/WARR-EU-04.md" in names
