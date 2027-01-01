@@ -132,3 +132,8 @@ def test_records_from_dicts_rejects_nan_and_empty_fields() -> None:
         records_from_dicts([{**base, "paid_amount": float("nan")}])
     with pytest.raises(ValueError):
         records_from_dicts([{**base, "category": None}])
+
+
+def test_ics_escape_carriage_return() -> None:
+    from rights_agent.calendar_export import _escape_ics
+    assert "\r" not in _escape_ics("a\rb\r\nc\nd")
