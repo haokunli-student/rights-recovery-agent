@@ -66,3 +66,15 @@ def test_rsi2_zip_traversal_and_none_metadata_and_packet_pii():
     r2 = VoucherRecord(voucher_id="Y", category="cn_auto_renewal", provider="x", item_name="y",
                        currency="CNY", paid_amount=10.0, event_date="2026-12-20", metadata=None)
     assert not evaluate_voucher(r2, date(2027, 1, 1)).eligible
+
+
+def test_parser_recognizes_all_cn_scenarios() -> None:
+    from rights_agent.cn_scenarios import PARSER_HINTS, SCENARIOS
+    from rights_agent.parser import parse_voucher_text
+    assert set(PARSER_HINTS) == set(SCENARIOS)
+    for cat, (kws, _trig) in PARSER_HINTS.items():
+        for kw in kws:
+            rec = parse_voucher_text(f"{kw}\n订单号：TEST123456\n日期：2026-12-20\n实付：100元")
+            assert rec.category == cat, (kw, rec.category)
+    generic = parse_voucher_text("退款\n押金\n日期：2026-12-20\n实付：100元")
+    assert generic.category not in SCENARIOS

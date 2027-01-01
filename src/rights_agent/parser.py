@@ -192,6 +192,22 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
             },
         )
 
+    # China consumer scenarios (keyword recognition; specific phrases only).
+    # Runs before generic subscription/flight/rail branches so e.g. 自动续费扣款
+    # and 火车票退票费 land in their dedicated scenarios. No strong keyword ->
+    # fall through to the generic branches instead of guessing.
+    from .cn_scenarios import PARSER_HINTS as _CN_HINTS
+    for _cat, (_kws, _trig_map) in _CN_HINTS.items():
+        if any(k.lower() in lowered for k in _kws):
+            _meta = {v: True for w, v in _trig_map.items() if w in text}
+            _provider, _item = _extract_cn_shop_and_item(text)
+            return VoucherRecord(
+                voucher_id=vid, category=_cat, provider=_provider,
+                item_name=_item, currency="CNY", paid_amount=paid_amount,
+                event_date=event_date,
+                metadata={**_meta, "recognized_by": "cn_keyword"},
+            )
+
     # China Food Delivery
     if any(k in lowered for k in ("美团", "饿了么", "外卖", "准时宝", "慢必赔")):
         provider = "饿了么" if "饿了么" in lowered else "美团外卖"
