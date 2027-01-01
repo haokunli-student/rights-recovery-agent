@@ -1877,13 +1877,41 @@
         return next;
       }
 
+      var pendingPrompt = null;
+      function askPassword() {
+        if (pendingPrompt) return pendingPrompt;
+        pendingPrompt = new Promise(function (resolve) {
+          var overlay = document.createElement("div");
+          overlay.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box";
+          overlay.innerHTML =
+            '<div style="background:#fff;color:#111;border-radius:14px;padding:24px;max-width:360px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.3);font-family:system-ui,sans-serif">' +
+            '<div style="font-size:17px;font-weight:600;margin-bottom:8px">请输入访问密码</div>' +
+            '<div style="font-size:13px;color:#555;margin-bottom:14px">该站点已设置访问密码，输入后即可使用全部功能。</div>' +
+            '<input type="password" autocomplete="current-password" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #ccc;border-radius:9px;font-size:15px;margin-bottom:14px" />' +
+            '<button type="button" style="width:100%;padding:11px;border:0;border-radius:9px;background:#111;color:#fff;font-size:15px;cursor:pointer">进入</button></div>';
+          document.body.appendChild(overlay);
+          var input = overlay.querySelector("input");
+          var button = overlay.querySelector("button");
+          function done() {
+            var value = input.value;
+            overlay.remove();
+            pendingPrompt = null;
+            resolve(value);
+          }
+          button.addEventListener("click", done);
+          input.addEventListener("keydown", function (e) { if (e.key === "Enter") done(); });
+          setTimeout(function () { input.focus(); }, 50);
+        });
+        return pendingPrompt;
+      }
+
       window.fetch = async function (input, init) {
         var url = typeof input === "string" ? input : (input && input.url) || "";
         if (url.indexOf("/api/") === -1) return origFetch(input, init);
         var saved = sessionStorage.getItem(PW_KEY) || "";
         var resp = await origFetch(input, withPassword(init, saved));
         if (resp.status !== 401) return resp;
-        var entered = window.prompt("该站点已设置访问密码，请输入：");
+        var entered = await askPassword();
         if (!entered) return resp;
         sessionStorage.setItem(PW_KEY, entered);
         resp = await origFetch(input, withPassword(init, entered));
