@@ -1,10 +1,4 @@
-"""Zero-dependency local HTTP server serving the editorial HTML frontend, SQLite tracker, & export APIs.
-
-Run locally with:
-    python -m rights_agent.web_server --open
-    # or:
-    rights-agent-web --port 8765 --open
-"""
+"""Zero-dependency local HTTP server serving the editorial HTML frontend, SQLite tracker, PII redaction, & rebuttal APIs."""
 
 from __future__ import annotations
 
@@ -32,6 +26,8 @@ from .parser import (
     load_extended_demo_vouchers,
     records_from_dicts,
 )
+from .privacy import redact_pii
+from .rebuttal import REFUSAL_SCENARIOS, generate_refusal_rebuttal
 from .tracker import ClaimTracker
 from .ui_helpers import build_claims_zip_bytes, parse_uploaded_file_bytes
 
@@ -229,6 +225,27 @@ def _tracker_escalations_payload(db_path: Path, payload: Dict[str, Any]) -> Dict
     return _tracker_snapshot(db_path, as_of=as_of, overdue_days=overdue_days, language=language)
 
 
+def _rebuttal_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+    excuse_key = str(payload.get("excuse_key", "express_3x_shipping"))
+    provider = str(payload.get("provider", "涉事平台/企业")).strip() or "涉事平台/企业"
+    voucher_id = str(payload.get("voucher_id", "REF-001")).strip() or "REF-001"
+    amount = float(payload.get("amount", 0.0) or 0.0)
+    currency = str(payload.get("currency", "CNY")).strip().upper() or "CNY"
+    pb = generate_refusal_rebuttal(
+        excuse_key=excuse_key,
+        provider=provider,
+        voucher_id=voucher_id,
+        amount=amount,
+        currency=currency,
+    )
+    return pb.to_dict()
+
+
+def _redact_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+    text = str(payload.get("text", ""))
+    return redact_pii(text).to_dict()
+
+
 class RightsRequestHandler(BaseHTTPRequestHandler):
     """Minimal, thread-safe local HTTP request handler."""
 
@@ -280,9 +297,10 @@ class RightsRequestHandler(BaseHTTPRequestHandler):
             self._send_json(
                 {
                     "status": "ok",
-                    "version": "0.7.1",
+                    "version": "0.8.0",
                     "reportlab_cjk": has_reportlab_cjk_support(),
                     "tracker_db": str(self.server.tracker_db_path),
+                    "refusal_scenarios": REFUSAL_SCENARIOS,
                 }
             )
             return
@@ -336,6 +354,12 @@ class RightsRequestHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/tracker/escalations":
                 self._send_json(_tracker_escalations_payload(self.server.tracker_db_path, payload))
+                return
+            if path == "/api/rebuttal":
+                self._send_json(_rebuttal_payload(payload))
+                return
+            if path == "/api/redact":
+                self._send_json(_redact_payload(payload))
                 return
             self._send_json({"error": f"Unknown API endpoint: {path}"}, status=HTTPStatus.NOT_FOUND)
         except Exception as exc:

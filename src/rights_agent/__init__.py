@@ -7,6 +7,7 @@ from .evidence_pdf import (
     build_evidence_binder_pdf,
     contains_cjk,
     has_reportlab_cjk_support,
+    merge_evidence_binder_pdf,
 )
 from .models import (
     AgentRunResult,
@@ -29,6 +30,8 @@ from .parser import (
     scan_voucher_directory,
 )
 from .pdf_adapter import PdfDependencyError, extract_text_from_pdf
+from .privacy import RedactionResult, redact_pii, restore_pii
+from .rebuttal import REFUSAL_SCENARIOS, RebuttalPlaybook, generate_refusal_rebuttal
 from .tracker import ClaimTracker
 
 __all__ = [
@@ -45,6 +48,9 @@ __all__ = [
     "LiveVerificationService",
     "MultimodalVoucherAdapter",
     "PdfDependencyError",
+    "REFUSAL_SCENARIOS",
+    "RebuttalPlaybook",
+    "RedactionResult",
     "RightsRecoveryAgent",
     "VerificationResult",
     "VoucherRecord",
@@ -53,6 +59,7 @@ __all__ = [
     "contains_cjk",
     "extract_text_from_pdf",
     "format_cn_legal_basis",
+    "generate_refusal_rebuttal",
     "get_cn_legal_citations",
     "has_reportlab_cjk_support",
     "load_cn_demo_vouchers",
@@ -60,5 +67,8 @@ __all__ = [
     "load_extended_demo_vouchers",
     "load_vouchers_from_directory",
     "load_vouchers_from_path",
+    "merge_evidence_binder_pdf",
+    "redact_pii",
+    "restore_pii",
     "scan_voucher_directory",
 ]

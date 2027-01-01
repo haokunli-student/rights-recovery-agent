@@ -1,10 +1,10 @@
-"""PDF & UTF-8 printable HTML evidence binder generators with CJK/Chinese support.
+"""PDF & UTF-8 printable HTML evidence binder generators with CJK support and real PDF attachment merging.
 
-- If optional `reportlab` is installed (`pip install -e ".[pdf-cjk]"`), PDF binders are rendered
-  using ReportLab's built-in `STSong-Light` CID font so Chinese & English display natively.
-- Without `reportlab`, falls back gracefully to a zero-dependency pure-Python PDF 1.4 generator
-  (adding a clear ASCII notice when CJK text is detected) and provides `build_evidence_binder_html()`
-  for lossless UTF-8 browser printing / Save-as-PDF.
+- If optional `reportlab` is installed (`pip install -e ".[pdf-cjk]"`), PDF binders render Chinese
+  natively using `STSong-Light` CID font.
+- If optional `pypdf` is installed (`pip install -e ".[pdf]"`), `merge_evidence_binder_pdf()`
+  physically appends the user's original PDF receipts/tickets behind the claim letter into one
+  submission-ready PDF binder.
 """
 
 from __future__ import annotations
@@ -13,7 +13,8 @@ import html
 import io
 import re
 import textwrap
-from typing import Callable, List, Optional
+from pathlib import Path
+from typing import Any, Callable, List, Optional, Sequence
 
 from .models import ClaimPacket, EligibilityAssessment, EscalationLetter, VoucherRecord
 
@@ -41,7 +42,6 @@ def _pdf_escape(text: str) -> str:
 
 
 def _wrap_cjk_aware(lines: List[str], max_units: int = 80) -> List[str]:
-    """Wrap lines counting CJK characters as width 2 and ASCII as width 1."""
     wrapped: List[str] = []
     for raw in lines:
         if not raw.strip():
@@ -299,7 +299,7 @@ def build_evidence_binder_html(
       box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
     }}
     h1 {{ font-size: 22px; margin-top: 0; border-bottom: 2px solid #111827; padding-bottom: 10px; }}
-    h2 {{ font-size: 16px; color: #111827; margin-top: 24px; border-left: 4px solid #2563eb; padding-left: 10px; }}
+    h2 {{ font-size: 16px; color: #111827; margin-top: 24px; border-left: 4px solid #183D30; padding-left: 10px; }}
     table {{ width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }}
     th, td {{ border: 1px solid #e5e7eb; padding: 8px 10px; text-align: left; }}
     th {{ background: #f3f4f6; width: 28%; }}
@@ -378,11 +378,7 @@ def build_evidence_binder_pdf(
     prefer_reportlab: bool = True,
     reportlab_renderer: Optional[Callable[[str, List[str]], bytes]] = None,
 ) -> bytes:
-    """Compile a claim packet, voucher record, and evidence checklist into a PDF binder.
-
-    Uses optional `reportlab` (STSong-Light CID font) when installed for native CJK/Chinese rendering.
-    Falls back gracefully to the zero-dependency pure-Python PDF 1.4 generator otherwise.
-    """
+    """Compile a claim packet, voucher record, and evidence checklist into a PDF binder."""
     lines = _collect_binder_lines(record, assessment, packet, escalation=escalation)
     title = f"Rights Recovery Evidence Binder - {record.voucher_id}"
 
@@ -406,3 +402,42 @@ def build_evidence_binder_pdf(
         lines = notice + lines
 
     return _render_simple_pdf(title, lines)
+
+
+def merge_evidence_binder_pdf(
+    cover_pdf_bytes: bytes,
+    attachment_pdfs: Sequence[bytes | str | Path],
+    *,
+    writer_cls: Optional[Any] = None,
+    reader_cls: Optional[Any] = None,
+) -> bytes:
+    """Physically merge generated claim cover PDF with original PDF receipts/tickets into one PDF binder.
+
+    Requires optional `pypdf` (`pip install -e ".[pdf]"`).
+    """
+    if not attachment_pdfs:
+        return cover_pdf_bytes
+
+    if writer_cls is None or reader_cls is None:
+        try:
+            from pypdf import PdfReader, PdfWriter  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise RuntimeError(
+                "Optional dependency `pypdf` is required to merge PDF attachments. "
+                "Install it with: pip install -e '.[pdf]'"
+            ) from exc
+        writer_cls = writer_cls or PdfWriter
+        reader_cls = reader_cls or PdfReader
+
+    writer = writer_cls()
+    for page in reader_cls(io.BytesIO(cover_pdf_bytes)).pages:
+        writer.add_page(page)
+
+    for att in attachment_pdfs:
+        raw = att if isinstance(att, bytes) else Path(att).read_bytes()
+        for page in reader_cls(io.BytesIO(raw)).pages:
+            writer.add_page(page)
+
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
