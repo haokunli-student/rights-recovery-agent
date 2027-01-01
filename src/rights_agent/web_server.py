@@ -1,7 +1,7 @@
-"""Zero-dependency local HTTP server serving the editorial HTML frontend & JSON/export APIs.
+"""Zero-dependency local HTTP server serving the editorial HTML frontend, SQLite tracker, & export APIs.
 
 Run locally with:
-    python -m rights_agent.web_server
+    python -m rights_agent.web_server --open
     # or:
     rights-agent-web --port 8765 --open
 """
@@ -17,6 +17,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
+from urllib.parse import parse_qs, urlparse
 
 from .evidence_pdf import (
     build_evidence_binder_html,
@@ -31,10 +32,25 @@ from .parser import (
     load_extended_demo_vouchers,
     records_from_dicts,
 )
+from .tracker import ClaimTracker
 from .ui_helpers import build_claims_zip_bytes, parse_uploaded_file_bytes
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 INDEX_HTML_PATH = WEB_DIR / "index.html"
+DEFAULT_TRACKER_DB = Path("outputs/claims_tracker.db")
+
+
+class RightsHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer carrying the local SQLite tracker database path."""
+
+    def __init__(
+        self,
+        server_address: Tuple[str, int],
+        handler_cls: type[BaseHTTPRequestHandler],
+        tracker_db_path: Path,
+    ) -> None:
+        self.tracker_db_path = tracker_db_path
+        super().__init__(server_address, handler_cls)
 
 
 def _parse_date(raw: str) -> date:
@@ -128,11 +144,97 @@ def _export_binder_payload(payload: Dict[str, Any]) -> Tuple[bytes, str, str]:
     return html_str.encode("utf-8"), "text/html; charset=utf-8", f"{record.voucher_id}_binder.html"
 
 
+def _tracker_snapshot(
+    db_path: Path,
+    *,
+    as_of: date,
+    overdue_days: int = 14,
+    language: str = "auto",
+) -> Dict[str, Any]:
+    tracker = ClaimTracker(db_path)
+    claims = [c.to_dict() for c in tracker.list_claims()]
+    escalations = [
+        e.to_dict()
+        for e in tracker.generate_escalations(
+            as_of=as_of, overdue_days=overdue_days, language=language
+        )
+    ]
+    return {
+        "db_path": str(db_path),
+        "as_of": as_of.isoformat(),
+        "overdue_days": overdue_days,
+        "claims": claims,
+        "escalations": escalations,
+    }
+
+
+def _tracker_sync_payload(db_path: Path, payload: Dict[str, Any]) -> Dict[str, Any]:
+    as_of = _parse_date(str(payload.get("as_of", "")))
+    overdue_days = int(payload.get("overdue_days", 14))
+    language = str(payload.get("language", "auto")).strip().lower()
+    tracker = ClaimTracker(db_path)
+
+    synced = 0
+    if "claim_packets" in payload and "assessments" in payload:
+        assess_map = {
+            a["voucher_id"]: EligibilityAssessment(**a) for a in payload["assessments"]
+        }
+        for p_dict in payload["claim_packets"]:
+            pkt = ClaimPacket(**p_dict)
+            if pkt.voucher_id in assess_map:
+                tracker.upsert_from_packet(pkt, assess_map[pkt.voucher_id], today=as_of)
+                synced += 1
+    elif "records" in payload:
+        records = records_from_dicts(payload["records"])
+        result = RightsRecoveryAgent(as_of=as_of, language=language).run(records)
+        assess_map = {a.voucher_id: a for a in result.assessments}
+        for pkt in result.claim_packets:
+            tracker.upsert_from_packet(pkt, assess_map[pkt.voucher_id], today=as_of)
+            synced += 1
+    else:
+        raise ValueError("Provide either (claim_packets + assessments) or records to sync.")
+
+    snap = _tracker_snapshot(db_path, as_of=as_of, overdue_days=overdue_days, language=language)
+    snap["synced_count"] = synced
+    return snap
+
+
+def _tracker_update_payload(db_path: Path, payload: Dict[str, Any]) -> Dict[str, Any]:
+    voucher_id = str(payload.get("voucher_id", "")).strip()
+    status = str(payload.get("status", "")).strip()
+    if not voucher_id or not status:
+        raise ValueError("Both voucher_id and status are required.")
+
+    as_of = _parse_date(str(payload.get("as_of", "")))
+    overdue_days = int(payload.get("overdue_days", 14))
+    language = str(payload.get("language", "auto")).strip().lower()
+    notes = payload.get("notes")
+
+    tracker = ClaimTracker(db_path)
+    updated = tracker.update_status(
+        voucher_id=voucher_id,
+        status=status,
+        today=as_of,
+        notes=str(notes) if notes is not None else None,
+    )
+    snap = _tracker_snapshot(db_path, as_of=as_of, overdue_days=overdue_days, language=language)
+    snap["updated"] = updated.to_dict()
+    return snap
+
+
+def _tracker_escalations_payload(db_path: Path, payload: Dict[str, Any]) -> Dict[str, Any]:
+    as_of = _parse_date(str(payload.get("as_of", "")))
+    overdue_days = int(payload.get("overdue_days", 14))
+    language = str(payload.get("language", "auto")).strip().lower()
+    return _tracker_snapshot(db_path, as_of=as_of, overdue_days=overdue_days, language=language)
+
+
 class RightsRequestHandler(BaseHTTPRequestHandler):
     """Minimal, thread-safe local HTTP request handler."""
 
+    server: RightsHTTPServer
+
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-        # Keep console output clean unless debugging
         return
 
     def _send_bytes(
@@ -163,7 +265,10 @@ class RightsRequestHandler(BaseHTTPRequestHandler):
         return json.loads(raw.decode("utf-8"))
 
     def do_GET(self) -> None:  # noqa: N802
-        path = self.path.split("?", 1)[0]
+        parsed = urlparse(self.path)
+        path = parsed.path
+        qs = parse_qs(parsed.query)
+
         if path in ("/", "/index.html"):
             if not INDEX_HTML_PATH.is_file():
                 self._send_json({"error": "Frontend index.html not found."}, status=HTTPStatus.NOT_FOUND)
@@ -175,16 +280,34 @@ class RightsRequestHandler(BaseHTTPRequestHandler):
             self._send_json(
                 {
                     "status": "ok",
-                    "version": "0.7.0",
+                    "version": "0.7.1",
                     "reportlab_cjk": has_reportlab_cjk_support(),
+                    "tracker_db": str(self.server.tracker_db_path),
                 }
             )
+            return
+
+        if path == "/api/tracker":
+            try:
+                as_of = _parse_date(qs.get("as_of", [""])[0])
+                overdue_days = int(qs.get("overdue_days", ["14"])[0])
+                language = qs.get("language", ["auto"])[0]
+                self._send_json(
+                    _tracker_snapshot(
+                        self.server.tracker_db_path,
+                        as_of=as_of,
+                        overdue_days=overdue_days,
+                        language=language,
+                    )
+                )
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
             return
 
         self._send_json({"error": f"Not found: {path}"}, status=HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:  # noqa: N802
-        path = self.path.split("?", 1)[0]
+        path = urlparse(self.path).path
         try:
             payload = self._read_json()
             if path == "/api/evaluate-demo":
@@ -205,13 +328,26 @@ class RightsRequestHandler(BaseHTTPRequestHandler):
                 data, ctype, fname = _export_binder_payload(payload)
                 self._send_bytes(data, ctype, filename=fname)
                 return
+            if path == "/api/tracker/sync":
+                self._send_json(_tracker_sync_payload(self.server.tracker_db_path, payload))
+                return
+            if path == "/api/tracker/update":
+                self._send_json(_tracker_update_payload(self.server.tracker_db_path, payload))
+                return
+            if path == "/api/tracker/escalations":
+                self._send_json(_tracker_escalations_payload(self.server.tracker_db_path, payload))
+                return
             self._send_json({"error": f"Unknown API endpoint: {path}"}, status=HTTPStatus.NOT_FOUND)
         except Exception as exc:
             self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
 
 
-def create_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
-    return ThreadingHTTPServer((host, port), RightsRequestHandler)
+def create_server(
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    tracker_db: str | Path = DEFAULT_TRACKER_DB,
+) -> RightsHTTPServer:
+    return RightsHTTPServer((host, port), RightsRequestHandler, Path(tracker_db))
 
 
 def main() -> None:
@@ -221,12 +357,17 @@ def main() -> None:
     )
     parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765)")
+    parser.add_argument(
+        "--track-db",
+        default=str(DEFAULT_TRACKER_DB),
+        help="Path to local SQLite claim tracker database (default: outputs/claims_tracker.db)",
+    )
     parser.add_argument("--open", action="store_true", help="Open browser automatically on start")
     args = parser.parse_args()
 
-    server = create_server(host=args.host, port=args.port)
+    server = create_server(host=args.host, port=args.port, tracker_db=args.track_db)
     url = f"http://{args.host}:{args.port}"
-    print(f"Rights Recovery Workbench running locally at {url} (Ctrl+C to stop)")
+    print(f"Rights Recovery Workbench running locally at {url} (Tracker DB: {args.track_db}, Ctrl+C to stop)")
     if args.open:
         webbrowser.open(url)
     try:

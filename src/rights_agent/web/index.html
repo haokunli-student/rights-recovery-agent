@@ -10,7 +10,6 @@
       --surface: #FFFFFF;
       --surface-subtle: #FAF8F4;
       --surface-dark: #162B23;
-      --surface-dark-2: #1E3A2F;
       --ink: #171715;
       --ink-muted: #625F58;
       --ink-faint: #8E8A80;
@@ -46,7 +45,7 @@
       position: sticky;
       top: 0;
       z-index: 40;
-      background: rgba(245, 242, 235, 0.92);
+      background: rgba(245, 242, 235, 0.94);
       backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
     }
@@ -126,7 +125,8 @@
     }
 
     .field-inline select,
-    .field-inline input[type="date"] {
+    .field-inline input[type="date"],
+    .field-inline input[type="number"] {
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--ink);
@@ -138,7 +138,7 @@
     }
 
     .field-inline select:focus,
-    .field-inline input[type="date"]:focus {
+    .field-inline input:focus {
       border-color: var(--accent);
     }
 
@@ -165,13 +165,72 @@
     .container {
       max-width: 1180px;
       margin: 0 auto;
-      padding: 36px 24px 72px;
+      padding: 28px 24px 72px;
     }
+
+    /* View Navigation Tabs */
+    .view-tabs {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 28px;
+    }
+
+    .view-tab {
+      position: relative;
+      border: none;
+      background: transparent;
+      padding: 10px 2px 12px;
+      font-family: var(--sans);
+      font-size: 14.5px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .view-tab.active {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .view-tab.active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 2px;
+      background: var(--accent);
+    }
+
+    .tab-badge {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--ink-muted);
+    }
+
+    .tab-badge.alert {
+      background: var(--warn-soft);
+      border-color: #E5C2BE;
+      color: var(--warn);
+      font-weight: 600;
+    }
+
+    .view-pane { display: none; }
+    .view-pane.active { display: block; animation: fadeIn 0.2s ease; }
 
     /* Editorial Header */
     .hero-head {
-      margin-bottom: 28px;
-      max-width: 780px;
+      margin-bottom: 26px;
+      max-width: 800px;
     }
 
     .hero-kicker {
@@ -185,11 +244,10 @@
 
     .hero-head h1 {
       font-family: var(--serif);
-      font-size: 32px;
+      font-size: 31px;
       font-weight: 700;
       line-height: 1.25;
       margin: 0 0 10px;
-      letter-spacing: 0.01em;
     }
 
     .hero-head p {
@@ -235,9 +293,7 @@
       margin-bottom: 6px;
     }
 
-    .panel-dark .panel-eyebrow {
-      color: #9BB5A8;
-    }
+    .panel-dark .panel-eyebrow { color: #9BB5A8; }
 
     .panel-title {
       font-family: var(--serif);
@@ -252,9 +308,7 @@
       color: var(--ink-muted);
     }
 
-    .panel-dark .panel-desc {
-      color: #C8D6CE;
-    }
+    .panel-dark .panel-desc { color: #C8D6CE; }
 
     /* Upload Dropzone */
     .dropzone {
@@ -265,7 +319,6 @@
       text-align: center;
       cursor: pointer;
       transition: all 0.18s ease;
-      position: relative;
     }
 
     .dropzone:hover,
@@ -364,10 +417,7 @@
       transition: all 0.15s ease;
     }
 
-    .btn:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .btn-primary {
       background: var(--accent);
@@ -376,9 +426,7 @@
       margin-top: 16px;
     }
 
-    .btn-primary:hover:not(:disabled) {
-      background: var(--accent-hover);
-    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
 
     .btn-ivory {
       background: #F5F2EB;
@@ -388,9 +436,7 @@
       font-size: 14.5px;
     }
 
-    .btn-ivory:hover:not(:disabled) {
-      background: #FFFFFF;
-    }
+    .btn-ivory:hover:not(:disabled) { background: #FFFFFF; }
 
     .btn-outline {
       background: var(--surface);
@@ -404,6 +450,25 @@
     .btn-outline:hover:not(:disabled) {
       border-color: var(--ink);
       background: var(--surface-subtle);
+    }
+
+    .btn-accent-outline {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .btn-accent-outline:hover:not(:disabled) {
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 12px;
     }
 
     .scenario-list {
@@ -431,7 +496,7 @@
       flex-shrink: 0;
     }
 
-    /* Banner / Error */
+    /* Notice Banner */
     .notice {
       padding: 12px 16px;
       border-radius: 8px;
@@ -452,13 +517,8 @@
       color: var(--accent);
     }
 
-    /* Results Section */
-    #resultsSection {
-      display: none;
-      animation: fadeIn 0.25s ease;
-    }
-
-    #resultsSection.visible { display: block; }
+    #resultsSection { display: none; }
+    #resultsSection.visible { display: block; animation: fadeIn 0.25s ease; }
 
     @keyframes fadeIn {
       from { opacity: 0; transform: translateY(6px); }
@@ -502,18 +562,17 @@
       color: var(--ink);
     }
 
-    .kpi-value.money {
-      color: var(--accent);
-    }
+    .kpi-value.money { color: var(--accent); }
+    .kpi-value.warn { color: var(--warn); }
 
-    /* Export Toolbar */
+    /* Toolbar */
     .toolbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
-      margin-bottom: 22px;
+      margin-bottom: 18px;
     }
 
     .section-heading {
@@ -527,6 +586,7 @@
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
+      align-items: center;
     }
 
     /* Ledger Table */
@@ -546,7 +606,7 @@
 
     table.ledger th {
       text-align: left;
-      padding: 12px 16px;
+      padding: 12px 14px;
       font-size: 11.5px;
       font-weight: 600;
       color: var(--ink-muted);
@@ -556,7 +616,7 @@
     }
 
     table.ledger td {
-      padding: 13px 16px;
+      padding: 12px 14px;
       border-bottom: 1px solid var(--border);
       vertical-align: middle;
     }
@@ -573,17 +633,24 @@
       font-weight: 600;
     }
 
-    .status-ok {
-      background: var(--accent-soft);
-      color: var(--accent);
+    .status-ok { background: var(--accent-soft); color: var(--accent); }
+    .status-no { background: var(--surface-subtle); color: var(--ink-faint); }
+    .status-warn { background: var(--warn-soft); color: var(--warn); }
+
+    .inline-select,
+    .inline-input {
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 5px 8px;
+      font-size: 12.5px;
+      font-family: var(--sans);
+      background: var(--surface);
+      color: var(--ink);
     }
 
-    .status-no {
-      background: var(--surface-subtle);
-      color: var(--ink-faint);
-    }
+    .inline-input { width: 150px; }
 
-    /* Claim Cards */
+    /* Claim & Escalation Cards */
     .claims-list {
       display: flex;
       flex-direction: column;
@@ -595,6 +662,10 @@
       border: 1px solid var(--border);
       border-radius: var(--radius);
       overflow: hidden;
+    }
+
+    .claim-card.escalation-card {
+      border-left: 4px solid var(--warn);
     }
 
     .claim-header {
@@ -619,7 +690,7 @@
     .claim-header-left {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       flex-wrap: wrap;
     }
 
@@ -630,6 +701,15 @@
       border: 1px solid var(--border-strong);
       border-radius: 4px;
       color: var(--ink-muted);
+    }
+
+    .authority-chip {
+      font-size: 11.5px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: var(--warn-soft);
+      color: var(--warn);
+      font-weight: 600;
     }
 
     .claim-subject {
@@ -680,7 +760,7 @@
 
     .draft-editor {
       width: 100%;
-      min-height: 220px;
+      min-height: 210px;
       padding: 14px;
       border: 1px solid var(--border-strong);
       border-radius: 7px;
@@ -722,6 +802,15 @@
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
+    }
+
+    .empty-state {
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+      padding: 36px 24px;
+      text-align: center;
+      color: var(--ink-muted);
     }
 
     .footer-note {
@@ -767,137 +856,221 @@
   </header>
 
   <main class="container">
-    <section class="hero-head">
-      <div class="hero-kicker" id="heroKicker">PERSONAL CONSUMER RIGHTS · VERIFIED STATUTORY CITATIONS</div>
-      <h1 id="heroTitle">把被遗忘的发票、车票与订单，转化为依法可追回的款项。</h1>
-      <p id="heroDesc">上传任意 PDF 发票、电子车票或订单文本，或直接一键运行内置高频场景。全部规则评估、真实中国法条核验与 PDF/HTML 证据合订本均在你的设备本地完成。</p>
-    </section>
+    <!-- Top View Switcher -->
+    <nav class="view-tabs" aria-label="Views">
+      <button id="tabBtnWorkbench" class="view-tab active" type="button">
+        <span id="tabLblWorkbench">凭证解析与索赔生成</span>
+      </button>
+      <button id="tabBtnTracker" class="view-tab" type="button">
+        <span id="tabLblTracker">理赔进度追踪与 14 天超期升级（12315 / 12305 / 12326）</span>
+        <span id="trackerCountBadge" class="tab-badge">0</span>
+        <span id="escalationCountBadge" class="tab-badge alert" style="display:none;">0</span>
+      </button>
+    </nav>
 
     <div id="statusNotice" class="notice"></div>
 
-    <!-- Dual-Channel Prominent Workbench -->
-    <section class="workbench">
-      <!-- Channel 1: File Upload -->
-      <div class="panel">
-        <div>
-          <div class="panel-eyebrow" id="upEyebrow">CHANNEL 01 · LOCAL DOCUMENT INGESTION</div>
-          <h2 class="panel-title" id="upTitle">文件上传通道</h2>
-          <p class="panel-desc" id="upDesc">拖入电子发票、12306/航司行程单、顺丰快递单或 JSON 凭证，支持多文件批量解析。</p>
+    <!-- ==================== VIEW 1: WORKBENCH ==================== -->
+    <section id="paneWorkbench" class="view-pane active">
+      <section class="hero-head">
+        <div class="hero-kicker">PERSONAL CONSUMER RIGHTS · VERIFIED STATUTORY CITATIONS</div>
+        <h1 id="heroTitle">把被遗忘的发票、车票与订单，转化为依法可追回的款项。</h1>
+        <p id="heroDesc">上传任意 PDF 发票、电子车票或订单文本，或直接一键运行内置高频场景。全部规则评估、真实中国法条核验与 PDF/HTML 证据合订本均在你的设备本地完成。</p>
+      </section>
 
-          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload files">
-            <input id="fileInput" type="file" multiple accept=".pdf,.txt,.md,.json" hidden />
-            <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-              <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" stroke-linecap="round"/>
-            </svg>
-            <div class="dropzone-main" id="dzMain">拖拽文件至此处，或点击选择本地文件</div>
-            <div class="dropzone-sub" id="dzSub">所有文件仅在本机内存中解析，不上传任何第三方云端</div>
-            <div class="format-tags">
-              <span class="format-tag">PDF 发票 / 车票</span>
-              <span class="format-tag">TXT / MD 订单文本</span>
-              <span class="format-tag">JSON 批量凭证</span>
+      <section class="workbench">
+        <!-- Channel 1: File Upload -->
+        <div class="panel">
+          <div>
+            <div class="panel-eyebrow">CHANNEL 01 · LOCAL DOCUMENT INGESTION</div>
+            <h2 class="panel-title" id="upTitle">文件上传通道</h2>
+            <p class="panel-desc" id="upDesc">拖入电子发票、12306/航司行程单、顺丰快递单或 JSON 凭证，支持多文件批量解析。</p>
+
+            <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload files">
+              <input id="fileInput" type="file" multiple accept=".pdf,.txt,.md,.json" hidden />
+              <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" stroke-linecap="round"/>
+              </svg>
+              <div class="dropzone-main" id="dzMain">拖拽文件至此处，或点击选择本地文件</div>
+              <div class="dropzone-sub" id="dzSub">所有文件仅在本机内存中解析，不上传任何第三方云端</div>
+              <div class="format-tags">
+                <span class="format-tag">PDF 发票 / 车票</span>
+                <span class="format-tag">TXT / MD 订单文本</span>
+                <span class="format-tag">JSON 批量凭证</span>
+              </div>
             </div>
+
+            <div id="fileQueue" class="file-queue"></div>
           </div>
 
-          <div id="fileQueue" class="file-queue"></div>
+          <button id="btnRunUpload" class="btn btn-primary" type="button" disabled>
+            <span id="btnRunUploadText">解析已选文件并生成索赔材料</span>
+          </button>
         </div>
 
-        <button id="btnRunUpload" class="btn btn-primary" type="button" disabled>
-          <span id="btnRunUploadText">解析已选文件并生成索赔材料</span>
-        </button>
-      </div>
+        <!-- Channel 2: One-Click Generation -->
+        <div class="panel panel-dark">
+          <div>
+            <div class="panel-eyebrow">CHANNEL 02 · INSTANT WORKBENCH</div>
+            <h2 class="panel-title" id="oneTitle">一键生成全套维权材料</h2>
+            <p class="panel-desc" id="oneDesc">无需准备文件，立即演练真实高频维权场景，自动计算可追回金额并附真实法律条文。</p>
 
-      <!-- Channel 2: One-Click Generation -->
-      <div class="panel panel-dark">
-        <div>
-          <div class="panel-eyebrow" id="oneEyebrow">CHANNEL 02 · INSTANT WORKBENCH</div>
-          <h2 class="panel-title" id="oneTitle">一键生成全套维权材料</h2>
-          <p class="panel-desc" id="oneDesc">无需准备文件，立即演练真实高频维权场景，自动计算可追回金额并附真实法律条文。</p>
+            <ul id="scenarioList" class="scenario-list">
+              <li><span class="scenario-bullet"></span>京东自营 30 天保价退差</li>
+              <li><span class="scenario-bullet"></span>国内航班延误（CAAC / 12326）</li>
+              <li><span class="scenario-bullet"></span>12306 停运免手续费退票</li>
+              <li><span class="scenario-bullet"></span>顺丰特快超时退运费（12305）</li>
+              <li><span class="scenario-bullet"></span>国家三包 15 日故障换新</li>
+              <li><span class="scenario-bullet"></span>微信免密续费误扣退款（12315）</li>
+            </ul>
+          </div>
 
-          <ul id="scenarioList" class="scenario-list">
-            <li><span class="scenario-bullet"></span>京东自营 30 天保价退差</li>
-            <li><span class="scenario-bullet"></span>国内航班延误（CAAC）</li>
-            <li><span class="scenario-bullet"></span>12306 停运免手续费退票</li>
-            <li><span class="scenario-bullet"></span>顺丰特快超时退运费</li>
-            <li><span class="scenario-bullet"></span>国家三包 15 日故障换新</li>
-            <li><span class="scenario-bullet"></span>微信免密续费误扣退款</li>
-          </ul>
+          <button id="btnOneClick" class="btn btn-ivory" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M5 12h14m-6-6 6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span id="btnOneClickText">一键生成中国境内 6 场景索赔包</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Results Area -->
+      <section id="resultsSection">
+        <div class="kpi-strip">
+          <div class="kpi-cell">
+            <div class="kpi-label" id="kpiLbl1">已扫描凭证</div>
+            <div class="kpi-value" id="kpiScanned">0</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label" id="kpiLbl2">可维权 / 提醒项</div>
+            <div class="kpi-value" id="kpiEligible">0</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label" id="kpiLbl3">日历截止提醒</div>
+            <div class="kpi-value" id="kpiReminders">0</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label" id="kpiLbl4">预计可追回总额</div>
+            <div class="kpi-value money" id="kpiTotal">0.00</div>
+          </div>
         </div>
 
-        <button id="btnOneClick" class="btn btn-ivory" type="button">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M5 12h14m-6-6 6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          <span id="btnOneClickText">一键生成中国境内 6 场景索赔包</span>
-        </button>
-      </div>
+        <div class="toolbar">
+          <h3 class="section-heading" id="ledgerHeading">权益核验台账</h3>
+          <div class="toolbar-actions">
+            <button id="btnSyncTracker" class="btn btn-accent-outline" type="button">同步至本地理赔追踪库 (SQLite)</button>
+            <button id="btnExportIcs" class="btn btn-outline" type="button">导出日历提醒 (.ics)</button>
+            <button id="btnExportMd" class="btn btn-outline" type="button">导出汇总报告 (.md)</button>
+            <button id="btnExportZip" class="btn btn-outline" type="button">打包全部索赔函 + HTML/PDF (.zip)</button>
+          </div>
+        </div>
+
+        <div class="ledger-wrap">
+          <table class="ledger">
+            <thead>
+              <tr>
+                <th>凭证编号</th>
+                <th>平台 / 服务商</th>
+                <th>商品 / 行程</th>
+                <th>命中规则</th>
+                <th>判定</th>
+                <th style="text-align:right;">预计可追回</th>
+                <th>截止日期</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerBody"></tbody>
+          </table>
+        </div>
+
+        <div class="toolbar">
+          <h3 class="section-heading" id="claimsHeading">人工审批制索赔函与真实法条依据</h3>
+        </div>
+        <div id="claimsList" class="claims-list"></div>
+      </section>
     </section>
 
-    <!-- Results Area -->
-    <section id="resultsSection">
+    <!-- ==================== VIEW 2: SQLITE TRACKER & ESCALATION ==================== -->
+    <section id="paneTracker" class="view-pane">
+      <section class="hero-head">
+        <div class="hero-kicker">SQLITE LIFECYCLE TRACKER · AUTOMATED REGULATORY ESCALATION</div>
+        <h1 id="trkHeroTitle">理赔进度追踪与 14 天超期监管升级</h1>
+        <p id="trkHeroDesc">所有案件状态保存在本机 SQLite 数据库中。一旦经营者拒绝理赔，或已提交超过设定天数（默认 14 天）仍未解决，系统自动分流并起草 12315 / 12305 / 12326 / MTV / ECC 升级投诉函。</p>
+      </section>
+
       <div class="kpi-strip">
         <div class="kpi-cell">
-          <div class="kpi-label" id="kpiLbl1">已扫描凭证</div>
-          <div class="kpi-value" id="kpiScanned">0</div>
+          <div class="kpi-label" id="trkKpi1">追踪中案件</div>
+          <div class="kpi-value" id="trkTotal">0</div>
         </div>
         <div class="kpi-cell">
-          <div class="kpi-label" id="kpiLbl2">可维权 / 提醒项</div>
-          <div class="kpi-value" id="kpiEligible">0</div>
+          <div class="kpi-label" id="trkKpi2">已寄出待回复</div>
+          <div class="kpi-value" id="trkSent">0</div>
         </div>
         <div class="kpi-cell">
-          <div class="kpi-label" id="kpiLbl3">日历截止提醒</div>
-          <div class="kpi-value" id="kpiReminders">0</div>
+          <div class="kpi-label" id="trkKpi3">已到账 / 解决</div>
+          <div class="kpi-value money" id="trkResolved">0</div>
         </div>
         <div class="kpi-cell">
-          <div class="kpi-label" id="kpiLbl4">预计可追回总额</div>
-          <div class="kpi-value money" id="kpiTotal">0.00</div>
+          <div class="kpi-label" id="trkKpi4">触发监管升级</div>
+          <div class="kpi-value warn" id="trkEscCount">0</div>
         </div>
       </div>
 
       <div class="toolbar">
-        <h3 class="section-heading" id="ledgerHeading">权益核验台账</h3>
+        <h3 class="section-heading" id="trkTableHeading">本地理赔进度台账</h3>
         <div class="toolbar-actions">
-          <button id="btnExportIcs" class="btn btn-outline" type="button">导出日历提醒 (.ics)</button>
-          <button id="btnExportMd" class="btn btn-outline" type="button">导出汇总报告 (.md)</button>
-          <button id="btnExportZip" class="btn btn-outline" type="button" style="border-color: var(--accent); color: var(--accent); font-weight: 600;">一键打包全部索赔函 + HTML/PDF (.zip)</button>
+          <label class="field-inline">
+            <span id="lblOverdue">超期阈值(天)</span>
+            <input id="inpOverdueDays" type="number" min="1" max="90" value="14" style="width:68px;" />
+          </label>
+          <button id="btnRefreshTracker" class="btn btn-outline" type="button">刷新台账</button>
+          <button id="btnCheckEscalations" class="btn btn-accent-outline" type="button">一键检查超期并生成升级投诉函</button>
         </div>
       </div>
 
-      <div class="ledger-wrap">
-        <table class="ledger">
-          <thead>
-            <tr>
-              <th id="thId">凭证编号</th>
-              <th id="thProvider">平台 / 服务商</th>
-              <th id="thItem">商品 / 行程</th>
-              <th id="thRule">命中规则</th>
-              <th id="thStatus">判定</th>
-              <th id="thAmount" style="text-align:right;">预计可追回</th>
-              <th id="thDeadline">截止日期</th>
-            </tr>
-          </thead>
-          <tbody id="ledgerBody"></tbody>
-        </table>
-      </div>
+      <div id="trackerTableContainer"></div>
 
-      <div class="toolbar">
-        <h3 class="section-heading" id="claimsHeading">人工审批制索赔函与真实法条依据</h3>
+      <div class="toolbar" style="margin-top: 28px;">
+        <h3 class="section-heading" id="escHeading">待提交的监管升级投诉函（12315 / 12305 / 12326 / MTV / ECC）</h3>
       </div>
-      <div id="claimsList" class="claims-list"></div>
+      <div id="escalationsList" class="claims-list"></div>
     </section>
 
     <footer class="footer-note">
-      <span>Rights Recovery Agent v0.7.0 · Local-First Consumer Rights Workbench</span>
-      <span id="footerDisclaimer">本工具提供结构化规则核验与真实法条索引参考，不构成正式法律意见；所有函件均强制人工审批后方可导出发送。</span>
+      <span>Rights Recovery Agent v0.7.1 · Local-First Consumer Rights Workbench</span>
+      <span>本工具提供结构化规则核验与真实法条索引参考，不构成正式法律意见；所有函件与投诉均强制人工审批后方可导出发送。</span>
     </footer>
   </main>
 
   <script>
     const state = {
       region: "cn",
+      activeTab: "workbench",
       stagedFiles: [],
       lastResult: null,
       editedBodies: {},
+      trackerData: { claims: [], escalations: [] },
+      editedEscalations: {},
+    };
+
+    const STATUS_LABELS = {
+      cn: {
+        draft: "草稿 (draft)",
+        sent: "已发送 (sent)",
+        follow_up: "跟进中 (follow_up)",
+        escalated: "已升级投诉 (escalated)",
+        resolved: "已到账/解决 (resolved)",
+        rejected: "被拒赔 (rejected)",
+      },
+      intl: {
+        draft: "Draft",
+        sent: "Sent",
+        follow_up: "Follow-up",
+        escalated: "Escalated",
+        resolved: "Resolved",
+        rejected: "Rejected",
+      },
     };
 
     const I18N = {
@@ -906,6 +1079,8 @@
         lblLang: "语言",
         lblDate: "评估日",
         lblLocal: "本地离线运行",
+        tabWorkbench: "凭证解析与索赔生成",
+        tabTracker: "理赔进度追踪与 14 天超期升级（12315 / 12305 / 12326）",
         heroTitle: "把被遗忘的发票、车票与订单，转化为依法可追回的款项。",
         heroDesc: "上传任意 PDF 发票、电子车票或订单文本，或直接一键运行内置高频场景。全部规则评估、真实中国法条核验与 PDF/HTML 证据合订本均在你的设备本地完成。",
         upTitle: "文件上传通道",
@@ -930,9 +1105,10 @@
         kpi4: "预计可追回总额",
         ledgerHeading: "权益核验台账",
         claimsHeading: "人工审批制索赔函与真实法条依据",
+        btnSync: "同步至本地理赔追踪库 (SQLite)",
         btnIcs: "导出日历提醒 (.ics)",
         btnMd: "导出汇总报告 (.md)",
-        btnZip: "一键打包全部索赔函 + HTML/PDF (.zip)",
+        btnZip: "打包全部索赔函 + HTML/PDF (.zip)",
         statusOk: "可维权",
         statusNo: "暂不满足",
         lawBoxTitle: "已嵌入的真实中国法律法规依据",
@@ -940,12 +1116,26 @@
         dlMd: "下载 .md 话术",
         dlHtml: "下载中文可打印 HTML",
         dlPdf: "下载 PDF 证据本",
+        trkHeroTitle: "理赔进度追踪与 14 天超期监管升级",
+        trkHeroDesc: "所有案件状态保存在本机 SQLite 数据库中。一旦经营者拒绝理赔，或已提交超过设定天数（默认 14 天）仍未解决，系统自动分流并起草 12315 / 12305 / 12326 升级投诉函。",
+        trkKpi1: "追踪中案件",
+        trkKpi2: "已寄出待回复",
+        trkKpi3: "已到账 / 解决",
+        trkKpi4: "触发监管升级",
+        trkTableHeading: "本地理赔进度台账",
+        lblOverdue: "超期阈值(天)",
+        btnRefresh: "刷新台账",
+        btnCheckEsc: "一键检查超期并生成升级投诉函",
+        escHeading: "待提交的监管升级投诉函（12315 / 12305 / 12326 / MTV / ECC）",
+        dlEsc: "下载升级投诉函 (.md)",
       },
       intl: {
         brandTitle: "Rights Recovery",
         lblLang: "Language",
         lblDate: "As-of Date",
         lblLocal: "100% Local",
+        tabWorkbench: "Voucher Ingestion & Claims",
+        tabTracker: "SQLite Tracker & 14-Day Overdue Escalations",
         heroTitle: "Turn forgotten tickets, invoices, and subscriptions into recoverable money.",
         heroDesc: "Drop PDF invoices, e-tickets, or JSON vouchers — or trigger the one-click 8-scenario international suite. Everything runs locally on your machine.",
         upTitle: "Document Upload Channel",
@@ -970,6 +1160,7 @@
         kpi4: "Est. Recoverable Total",
         ledgerHeading: "Eligibility Assessment Ledger",
         claimsHeading: "Approval-Gated Claim Packets",
+        btnSync: "Sync to Local Tracker (SQLite)",
         btnIcs: "Download reminders.ics",
         btnMd: "Download summary.md",
         btnZip: "Download Full Bundle + PDF/HTML (.zip)",
@@ -980,10 +1171,30 @@
         dlMd: "Download .md",
         dlHtml: "Printable HTML",
         dlPdf: "PDF Binder",
+        trkHeroTitle: "Claim Lifecycle Tracker & 14-Day Overdue Escalations",
+        trkHeroDesc: "Persisted locally in SQLite. Rejected claims or claims left unresolved past the overdue threshold automatically generate formal escalation letters (MTV, ECC-Net, US DOT, 12315).",
+        trkKpi1: "Tracked Claims",
+        trkKpi2: "Sent / Awaiting",
+        trkKpi3: "Resolved",
+        trkKpi4: "Escalations Ready",
+        trkTableHeading: "Local Claim Tracking Ledger",
+        lblOverdue: "Overdue (days)",
+        btnRefresh: "Refresh Ledger",
+        btnCheckEsc: "Check Overdue & Generate Escalations",
+        escHeading: "Ready-to-File Regulatory Escalation Letters",
+        dlEsc: "Download Escalation (.md)",
       },
     };
 
     const $ = (id) => document.getElementById(id);
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
 
     function showNotice(msg, type = "info") {
       const el = $("statusNotice");
@@ -995,6 +1206,17 @@
       $("statusNotice").className = "notice";
     }
 
+    function switchTab(tab) {
+      state.activeTab = tab;
+      $("tabBtnWorkbench").classList.toggle("active", tab === "workbench");
+      $("tabBtnTracker").classList.toggle("active", tab === "tracker");
+      $("paneWorkbench").classList.toggle("active", tab === "workbench");
+      $("paneTracker").classList.toggle("active", tab === "tracker");
+      if (tab === "tracker") {
+        loadTracker();
+      }
+    }
+
     function applyRegionUI(region) {
       state.region = region;
       const t = I18N[region];
@@ -1004,6 +1226,8 @@
       $("lblLang").textContent = t.lblLang;
       $("lblDate").textContent = t.lblDate;
       $("lblLocal").textContent = t.lblLocal;
+      $("tabLblWorkbench").textContent = t.tabWorkbench;
+      $("tabLblTracker").textContent = t.tabTracker;
       $("heroTitle").textContent = t.heroTitle;
       $("heroDesc").textContent = t.heroDesc;
       $("upTitle").textContent = t.upTitle;
@@ -1020,25 +1244,28 @@
       $("kpiLbl4").textContent = t.kpi4;
       $("ledgerHeading").textContent = t.ledgerHeading;
       $("claimsHeading").textContent = t.claimsHeading;
+      $("btnSyncTracker").textContent = t.btnSync;
       $("btnExportIcs").textContent = t.btnIcs;
       $("btnExportMd").textContent = t.btnMd;
       $("btnExportZip").textContent = t.btnZip;
+      $("trkHeroTitle").textContent = t.trkHeroTitle;
+      $("trkHeroDesc").textContent = t.trkHeroDesc;
+      $("trkKpi1").textContent = t.trkKpi1;
+      $("trkKpi2").textContent = t.trkKpi2;
+      $("trkKpi3").textContent = t.trkKpi3;
+      $("trkKpi4").textContent = t.trkKpi4;
+      $("trkTableHeading").textContent = t.trkTableHeading;
+      $("lblOverdue").textContent = t.lblOverdue;
+      $("btnRefreshTracker").textContent = t.btnRefresh;
+      $("btnCheckEscalations").textContent = t.btnCheckEsc;
+      $("escHeading").textContent = t.escHeading;
 
       $("scenarioList").innerHTML = t.scenarios
         .map((s) => `<li><span class="scenario-bullet"></span>${escapeHtml(s)}</li>`)
         .join("");
 
-      if (state.lastResult) {
-        renderResult(state.lastResult);
-      }
-    }
-
-    function escapeHtml(str) {
-      return String(str ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+      if (state.lastResult) renderResult(state.lastResult);
+      renderTracker(state.trackerData);
     }
 
     function renderFileQueue() {
@@ -1077,10 +1304,7 @@
     function fileToBase64(file) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => {
-          const dataUrl = String(reader.result || "");
-          resolve(dataUrl.split(",")[1] || "");
-        };
+        reader.onload = () => resolve(String(reader.result || "").split(",")[1] || "");
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
@@ -1192,20 +1416,14 @@
       claimsEl.querySelectorAll(".claim-header").forEach((hdr) => {
         hdr.addEventListener("click", () => hdr.parentElement.classList.toggle("open"));
       });
-
       claimsEl.querySelectorAll(".draft-editor").forEach((ta) => {
-        ta.addEventListener("input", () => {
-          state.editedBodies[ta.dataset.vid] = ta.value;
-        });
+        ta.addEventListener("input", () => { state.editedBodies[ta.dataset.vid] = ta.value; });
       });
-
       claimsEl.querySelectorAll(".chk-approve").forEach((chk) => {
         chk.addEventListener("change", () => {
-          const card = chk.closest(".claim-card");
-          card.querySelectorAll(".claim-actions button").forEach((b) => (b.disabled = !chk.checked));
+          chk.closest(".claim-card").querySelectorAll(".claim-actions button").forEach((b) => (b.disabled = !chk.checked));
         });
       });
-
       claimsEl.querySelectorAll(".act-md").forEach((btn) => {
         btn.addEventListener("click", () => {
           const vid = btn.dataset.vid;
@@ -1233,22 +1451,217 @@
                 }),
               });
               if (!resp.ok) throw new Error(await resp.text());
-              const blob = await resp.blob();
-              downloadBlob(blob, `${vid}_binder.${fmt}`);
+              downloadBlob(await resp.blob(), `${vid}_binder.${fmt}`);
             } catch (err) {
               showNotice(`导出失败：${err.message}`, "warn");
             }
           });
         });
       };
-
       bindRemoteExport(".act-html", "html");
       bindRemoteExport(".act-pdf", "pdf");
+    }
 
-      section.scrollIntoView({ behavior: "smooth", block: "start" });
+    /* ==================== TRACKER & ESCALATION RENDERING ==================== */
+    function renderTracker(data) {
+      state.trackerData = data || { claims: [], escalations: [] };
+      const claims = state.trackerData.claims || [];
+      const escalations = state.trackerData.escalations || [];
+      const t = I18N[state.region];
+      const labels = STATUS_LABELS[state.region];
+
+      $("trackerCountBadge").textContent = claims.length;
+      const escBadge = $("escalationCountBadge");
+      escBadge.textContent = escalations.length;
+      escBadge.style.display = escalations.length > 0 ? "inline-block" : "none";
+
+      $("trkTotal").textContent = claims.length;
+      $("trkSent").textContent = claims.filter((c) => c.status === "sent" || c.status === "follow_up").length;
+      $("trkResolved").textContent = claims.filter((c) => c.status === "resolved").length;
+      $("trkEscCount").textContent = escalations.length;
+
+      const wrap = $("trackerTableContainer");
+      if (!claims.length) {
+        wrap.innerHTML = `<div class="empty-state">${
+          state.region === "cn"
+            ? "本地 SQLite 追踪库暂无案件。请先在「凭证解析与索赔生成」中生成索赔包，再点击「同步至本地理赔追踪库」。"
+            : "No tracked claims yet. Generate claim packets in the Workbench tab and click Sync to Local Tracker."
+        }</div>`;
+      } else {
+        const statuses = ["draft", "sent", "follow_up", "escalated", "resolved", "rejected"];
+        wrap.innerHTML = `
+          <div class="ledger-wrap">
+            <table class="ledger">
+              <thead>
+                <tr>
+                  <th>凭证编号</th>
+                  <th>平台 / 服务商</th>
+                  <th>规则</th>
+                  <th style="text-align:right;">金额</th>
+                  <th>寄出日期</th>
+                  <th>当前状态</th>
+                  <th>备注</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${claims
+                  .map((c) => {
+                    const opts = statuses
+                      .map((s) => `<option value="${s}" ${c.status === s ? "selected" : ""}>${escapeHtml(labels[s])}</option>`)
+                      .join("");
+                    return `
+                      <tr data-vid="${escapeHtml(c.voucher_id)}">
+                        <td class="mono">${escapeHtml(c.voucher_id)}</td>
+                        <td>${escapeHtml(c.provider)}</td>
+                        <td class="mono" style="font-size:12px;color:var(--ink-muted);">${escapeHtml(c.rule_code)}</td>
+                        <td class="mono" style="text-align:right;font-weight:600;">${escapeHtml(c.currency)} ${Number(c.estimated_recovery).toFixed(2)}</td>
+                        <td class="mono" style="font-size:12px;">${escapeHtml(c.sent_date || "-")}</td>
+                        <td><select class="inline-select trk-status">${opts}</select></td>
+                        <td><input class="inline-input trk-notes" type="text" value="${escapeHtml(c.notes || "")}" placeholder="${state.region === "cn" ? "可选备注" : "Notes"}" /></td>
+                        <td><button type="button" class="btn btn-outline btn-sm trk-save">${state.region === "cn" ? "保存" : "Save"}</button></td>
+                      </tr>`;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
+          </div>`;
+
+        wrap.querySelectorAll(".trk-save").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const tr = btn.closest("tr");
+            const vid = tr.dataset.vid;
+            const status = tr.querySelector(".trk-status").value;
+            const notes = tr.querySelector(".trk-notes").value;
+            btn.disabled = true;
+            try {
+              const resp = await fetch("/api/tracker/update", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  voucher_id: vid,
+                  status,
+                  notes,
+                  as_of: $("inpDate").value,
+                  overdue_days: Number($("inpOverdueDays").value || 14),
+                  language: $("selLang").value,
+                }),
+              });
+              const updated = await resp.json();
+              if (!resp.ok) throw new Error(updated.error || "Update failed");
+              renderTracker(updated);
+              showNotice(
+                state.region === "cn"
+                  ? `已更新 ${vid} 状态为「${labels[status]}」。`
+                  : `Updated ${vid} -> ${status}.`,
+                "info"
+              );
+            } catch (err) {
+              showNotice(`更新失败：${err.message}`, "warn");
+            } finally {
+              btn.disabled = false;
+            }
+          });
+        });
+      }
+
+      const escEl = $("escalationsList");
+      if (!escalations.length) {
+        escEl.innerHTML = `<div class="empty-state">${
+          state.region === "cn"
+            ? "当前评估日期下暂无被拒或超期案件。提示：将任意案件设为「被拒赔」，或设为「已发送」并将顶部评估日向后调 15 天，即可一键生成 12315 / 12305 / 12326 升级投诉函。"
+            : "No overdue or rejected claims for the selected evaluation date. Mark a claim as Rejected or Sent (14+ days earlier) to trigger automatic regulatory escalations."
+        }</div>`;
+      } else {
+        escEl.innerHTML = escalations
+          .map((esc) => {
+            const bodyVal = state.editedEscalations[esc.voucher_id] ?? esc.body_markdown;
+            const lawsHtml =
+              esc.legal_citations && esc.legal_citations.length
+                ? `<div class="law-box">
+                    <div class="law-box-title">${escapeHtml(t.lawBoxTitle)}</div>
+                    <ul>${esc.legal_citations
+                      .map(
+                        (c) =>
+                          `<li><strong>《${escapeHtml(c.statute)}》${escapeHtml(c.article)}</strong>（${escapeHtml(c.reference)}）：${escapeHtml(c.summary)}</li>`
+                      )
+                      .join("")}</ul>
+                  </div>`
+                : "";
+            return `
+              <article class="claim-card escalation-card open" data-vid="${escapeHtml(esc.voucher_id)}">
+                <div class="claim-header">
+                  <div class="claim-header-left">
+                    <span class="authority-chip">${escapeHtml(esc.authority)}</span>
+                    <span class="mono" style="font-size:12px;color:var(--ink-muted);">${escapeHtml(esc.voucher_id)}</span>
+                    <span class="claim-subject">${escapeHtml(esc.subject)}</span>
+                  </div>
+                </div>
+                <div class="claim-body">
+                  <p style="margin:0 0 12px;font-size:12.5px;color:var(--ink-muted);">
+                    <strong>${state.region === "cn" ? "官方提交渠道" : "Official Portal"}:</strong> ${escapeHtml(esc.channel_hint)}
+                  </p>
+                  ${lawsHtml}
+                  <textarea class="draft-editor esc-editor" data-vid="${escapeHtml(esc.voucher_id)}">${escapeHtml(bodyVal)}</textarea>
+                  <div class="guardrail-row">
+                    <label class="guardrail-check">
+                      <input type="checkbox" class="chk-esc-approve" data-vid="${escapeHtml(esc.voucher_id)}" />
+                      <span>${escapeHtml(t.guardrailLabel)}</span>
+                    </label>
+                    <div class="claim-actions">
+                      <button type="button" class="btn btn-outline act-esc-md" data-vid="${escapeHtml(esc.voucher_id)}" disabled>${escapeHtml(t.dlEsc)}</button>
+                    </div>
+                  </div>
+                </div>
+              </article>`;
+          })
+          .join("");
+
+        escEl.querySelectorAll(".claim-header").forEach((hdr) => {
+          hdr.addEventListener("click", () => hdr.parentElement.classList.toggle("open"));
+        });
+        escEl.querySelectorAll(".esc-editor").forEach((ta) => {
+          ta.addEventListener("input", () => { state.editedEscalations[ta.dataset.vid] = ta.value; });
+        });
+        escEl.querySelectorAll(".chk-esc-approve").forEach((chk) => {
+          chk.addEventListener("change", () => {
+            chk.closest(".claim-card").querySelectorAll(".act-esc-md").forEach((b) => (b.disabled = !chk.checked));
+          });
+        });
+        escEl.querySelectorAll(".act-esc-md").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const vid = btn.dataset.vid;
+            const esc = escalations.find((e) => e.voucher_id === vid);
+            const body = state.editedEscalations[vid] ?? esc.body_markdown;
+            downloadBlob(
+              new Blob([`# ${esc.subject}\n\n${body}\n`], { type: "text/markdown;charset=utf-8" }),
+              `${vid}_escalation.md`
+            );
+          });
+        });
+      }
+    }
+
+    async function loadTracker() {
+      if (window.location.protocol === "file:") return;
+      try {
+        const params = new URLSearchParams({
+          as_of: $("inpDate").value,
+          overdue_days: String(Number($("inpOverdueDays").value || 14)),
+          language: $("selLang").value,
+        });
+        const resp = await fetch(`/api/tracker?${params.toString()}`);
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || "Failed to load tracker");
+        renderTracker(data);
+      } catch (err) {
+        showNotice(`加载追踪库失败：${err.message}`, "warn");
+      }
     }
 
     // Event bindings
+    $("tabBtnWorkbench").addEventListener("click", () => switchTab("workbench"));
+    $("tabBtnTracker").addEventListener("click", () => switchTab("tracker"));
     $("btnRegionCn").addEventListener("click", () => applyRegionUI("cn"));
     $("btnRegionIntl").addEventListener("click", () => applyRegionUI("intl"));
 
@@ -1286,13 +1699,9 @@
         if (!resp.ok) throw new Error(data.error || "Request failed");
         state.editedBodies = {};
         renderResult(data.result);
+        $("resultsSection").scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (err) {
-        showNotice(
-          window.location.protocol === "file:"
-            ? "请通过本地服务启动以启用完整解析引擎：python -m rights_agent.web_server --open"
-            : `生成失败：${err.message}`,
-          "warn"
-        );
+        showNotice(`生成失败：${err.message}`, "warn");
       } finally {
         btn.disabled = false;
       }
@@ -1327,10 +1736,68 @@
         }
         state.editedBodies = {};
         renderResult(data.result);
+        $("resultsSection").scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (err) {
         showNotice(`文件解析失败：${err.message}`, "warn");
       } finally {
         btn.disabled = state.stagedFiles.length === 0;
+      }
+    });
+
+    $("btnSyncTracker").addEventListener("click", async () => {
+      if (!state.lastResult) return;
+      clearNotice();
+      try {
+        const resp = await fetch("/api/tracker/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            claim_packets: state.lastResult.claim_packets,
+            assessments: state.lastResult.assessments,
+            as_of: $("inpDate").value,
+            overdue_days: Number($("inpOverdueDays").value || 14),
+            language: $("selLang").value,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || "Sync failed");
+        renderTracker(data);
+        showNotice(
+          state.region === "cn"
+            ? `已同步 ${data.synced_count} 条索赔记录至本地 SQLite 追踪库（${data.db_path}）。`
+            : `Synced ${data.synced_count} claim(s) into local SQLite tracker (${data.db_path}).`,
+          "info"
+        );
+        switchTab("tracker");
+      } catch (err) {
+        showNotice(`同步失败：${err.message}`, "warn");
+      }
+    });
+
+    $("btnRefreshTracker").addEventListener("click", loadTracker);
+    $("btnCheckEscalations").addEventListener("click", async () => {
+      clearNotice();
+      try {
+        const resp = await fetch("/api/tracker/escalations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            as_of: $("inpDate").value,
+            overdue_days: Number($("inpOverdueDays").value || 14),
+            language: $("selLang").value,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || "Check failed");
+        renderTracker(data);
+        showNotice(
+          state.region === "cn"
+            ? `已完成检查：共检测到 ${data.escalations.length} 条可触发监管升级的案件。`
+            : `Checked tracker: ${data.escalations.length} escalation letter(s) ready.`,
+          data.escalations.length > 0 ? "warn" : "info"
+        );
+      } catch (err) {
+        showNotice(`检查失败：${err.message}`, "warn");
       }
     });
 
@@ -1364,9 +1831,10 @@
       }
     });
 
-    // Startup check
     if (window.location.protocol === "file:") {
-      showNotice("提示：当前以本地文件打开预览，请在终端运行 python -m rights_agent.web_server --open 以启用后端解析与导出。", "info");
+      showNotice("提示：当前以本地文件打开预览，请在终端运行 python -m rights_agent.web_server --open 以启用后端解析与 SQLite 追踪。", "info");
+    } else {
+      loadTracker();
     }
   </script>
 </body>
