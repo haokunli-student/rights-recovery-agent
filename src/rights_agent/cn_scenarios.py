@@ -25,6 +25,7 @@ class Scenario:
     evidence: tuple
     multiplier: float = 1.0
     ratio_keys: tuple = ()  # (used, total) -> unused ratio of paid
+    claim_points: tuple = ()  # 索赔话术要点, appended to reasoning/claim packet
 
 
 SCENARIOS: Dict[str, Scenario] = {s.category: s for s in [
@@ -76,6 +77,69 @@ SCENARIOS: Dict[str, Scenario] = {s.category: s for s in [
     Scenario("cn_agency_fee", "CN_AGENCY_FEE_REFUND", "中介费退还（未促成/违规收费）", 1095,
              ("deal_not_closed", "illegal_charge"), ("agency_fee",),
              ("中介合同与收费凭证", "未促成交易证明", "沟通记录")),
+    # --- batch 3 (2027-01-01): 15 more everyday scenarios ---
+    Scenario("cn_auto_renewal", "CN_AUTO_RENEWAL_REFUND", "会员自动续费未显著提醒退费（消法实施条例第十条）", 1095,
+             ("auto_renewed_without_notice", "no_cancel_option", "renewal_not_used"), ("renewal_amount", "charged_amount"),
+             ("自动续费扣款记录", "开通页/续费提醒截图", "取消入口截图与未使用证明"),
+             claim_points=("强调续费前未以显著方式提醒", "续费后未实际使用服务", "要求原路退还并关闭免密")),
+    Scenario("cn_broadband_cancel", "CN_BROADBAND_CANCEL", "宽带注销/携号转网被阻拦退费", 1095,
+             ("cancel_blocked", "port_blocked", "prepaid_balance_withheld"), ("unused_amount", "prepaid_balance"),
+             ("宽带/号码套餐合同", "注销或转网申请记录", "客服阻拦沟通记录与余额截图"),
+             claim_points=("注销/转网是用户权利不得设置障碍", "预存余额应退还或抵扣", "要求给出书面处理时限")),
+    Scenario("cn_flight_refund_fee", "CN_FLIGHT_REFUND_FEE", "机票非自愿退票手续费退还（民航旅客服务规定）", 1095,
+             ("airline_caused_change", "involuntary_refund_fee_charged", "flight_cancelled_by_airline"), ("refund_fee", "charged_fee"),
+             ("机票订单与退票记录", "航司航班变动/取消通知", "手续费扣款凭证"),
+             claim_points=("非自愿退票不得收取退票费", "变动系航司原因", "要求退还已扣手续费")),
+    Scenario("cn_ride_hailing", "CN_RIDE_HAILING_OVERCHARGE", "网约车绕路/多收费退还", 365,
+             ("detour", "overcharged", "toll_double_charged"), ("overcharged_amount",),
+             ("行程单与实际路线截图", "预估价与实付价对比", "平台客服沟通记录"),
+             claim_points=("实际路线明显偏离导航推荐", "多收部分无依据", "要求退还差价")),
+    Scenario("cn_shared_deposit", "CN_SHARED_DEPOSIT", "共享充电宝/单车押金不退", 1095,
+             ("deposit_withheld", "business_closed", "refund_timeout"), ("deposit_amount", "balance"),
+             ("押金缴纳凭证", "退押申请记录", "商家闭店/超时未退截图"),
+             claim_points=("押金非消费款应全额退还", "已超承诺退款时限", "要求原路退回")),
+    Scenario("cn_etc_duplicate", "CN_ETC_DUPLICATE", "ETC 重复扣费/多扣退还", 1095,
+             ("duplicate_charge", "overcharged"), ("duplicate_amount", "overcharged_amount"),
+             ("ETC 扣费流水", "通行记录", "银行/支付账单对比"),
+             claim_points=("同一通行记录重复扣款", "要求核对流水并退还多扣", "保留申诉工单号")),
+    Scenario("cn_wedding_deposit", "CN_WEDDING_DEPOSIT", "婚庆定金退还（民法典定金罚则）", 1095,
+             ("service_not_provided", "business_closed", "merchant_breach"), ("deposit_amount",),
+             ("婚庆合同与定金收据", "商家违约/闭店证据", "沟通记录"),
+             claim_points=("商家未按约提供服务", "定金罚则下可主张双倍返还（估算按一倍保守计）", "先协商后 12315")),
+    Scenario("cn_renovation_deposit", "CN_RENOVATION_DEPOSIT", "装修定金/预付款退还", 1095,
+             ("service_not_provided", "merchant_breach", "business_closed"), ("deposit_amount", "unused_amount"),
+             ("装修合同与付款凭证", "未施工/违约证据", "沟通记录"),
+             claim_points=("未开工或商家违约应退定金预付款", "已发生费用需商家举证", "要求书面退款时限")),
+    Scenario("cn_study_abroad", "CN_STUDY_ABROAD_REFUND", "留学/签证中介未履约退费", 1095,
+             ("service_not_delivered", "refund_refused", "application_failed_by_agency"), ("unused_amount",),
+             ("中介合同与付款凭证", "服务进度/未交付证明", "退费沟通记录"),
+             ratio_keys=("used_milestones", "total_milestones"),
+             claim_points=("未交付服务部分按比例退还", "已完成节点需中介举证", "合同退费条款如显失公平可争议")),
+    Scenario("cn_pet_medical", "CN_PET_MEDICAL_REFUND", "宠物医疗预付/过度诊疗退费", 1095,
+             ("refund_refused", "overcharged", "service_not_provided"), ("unused_amount", "overcharged_amount"),
+             ("诊疗单与收费明细", "预付套餐合同", "沟通记录"),
+             claim_points=("未消费预付应退", "无依据检查项目要求说明", "保留病历与处方")),
+    Scenario("cn_car_rental_deposit", "CN_CAR_RENTAL_DEPOSIT", "租车押金无依据扣款退还", 1095,
+             ("deposit_withheld", "unjustified_deduction"), ("withheld_amount", "deposit_amount"),
+             ("租车合同", "取还车验车照片", "扣款明细与违章记录"),
+             claim_points=("扣款需有合同依据与证据", "无违章无车损应全额退押", "要求逐项说明扣款")),
+    Scenario("cn_movie_ticket", "CN_MOVIE_TICKET_REFUND", "电影票影院取消/未取票退票争议", 365,
+             ("cinema_cancelled", "refund_refused_unused"), ("ticket_amount",),
+             ("购票订单", "影院取消通知或未取票证明", "退票沟通记录"),
+             claim_points=("影院取消应全额退票", "未取票未观影主张退改", "平台规则与消法冲突时以消法为准争议")),
+    Scenario("cn_topup_missing", "CN_TOPUP_NOT_ARRIVED", "话费/游戏充值未到账退款", 1095,
+             ("not_credited", "charged_no_delivery"), ("topup_amount", "charged_amount"),
+             ("充值订单与扣款凭证", "到账查询截图", "客服工单记录"),
+             claim_points=("已扣款未到账属未履行", "要求补到账或原路退款", "保留订单号与流水号")),
+    Scenario("cn_beauty_card", "CN_BEAUTY_CARD_PREPAID", "美容美发/洗车年卡预付退款", 1095,
+             ("business_closed", "refund_refused", "service_not_provided"), ("unused_amount", "balance"),
+             ("年卡/会员合同与付款凭证", "剩余次数记录", "闭店或拒退沟通记录"),
+             ratio_keys=("used_times", "total_times"),
+             claim_points=("未消费次数按比例退还", "商家闭店或拒退", "赠送项目不影响本金退还主张")),
+    Scenario("cn_maternity_center", "CN_MATERNITY_PREPAID", "月子中心/产后康复预付退款", 1095,
+             ("refund_refused", "service_not_provided", "institution_closed"), ("unused_amount", "balance"),
+             ("服务合同与付款凭证", "未入住/未消费证明", "退费沟通记录"),
+             claim_points=("未实际入住消费应退预付款", "扣除合理费用需商家举证", "涉及人身健康服务更应诚信履行")),
 ]}
 
 
@@ -115,13 +179,14 @@ def evaluate_cn_scenario(record: VoucherRecord, as_of: date) -> EligibilityAsses
     if basis is None:
         basis = record.paid_amount
     recovery = min(basis, record.paid_amount) * sc.multiplier
+    points = ("索赔话术要点：" + "；".join(sc.claim_points) + "。") if sc.claim_points else ""
     return result(True, sc.rule_code, recovery,
                   f"{sc.rule_name}：触发条件成立，估算可主张 {record.currency} {recovery:.2f}"
-                  f"（基数 {min(basis, record.paid_amount):.2f} × {sc.multiplier:g}），需人工审批后提交。")
+                  f"（基数 {min(basis, record.paid_amount):.2f} × {sc.multiplier:g}），需人工审批后提交。{points}")
 
 
 def load_cn_extended_demo_vouchers():
-    """16 China scenario demo vouchers (one per new category)."""
+    """China scenario demo vouchers (batch 2 + batch 3, one per category)."""
     rows = [
         ("CN-GYM-01", "cn_prepaid_card", "某健身房", "年卡预付", 3600.0, {"business_closed": True, "unused_amount": 2400.0}),
         ("CN-TRAIN-02", "cn_training", "某培训机构", "Python 课程", 8000.0, {"refund_refused": True, "used_lessons": 10, "total_lessons": 40}),
@@ -139,6 +204,21 @@ def load_cn_extended_demo_vouchers():
         ("CN-TICKET-14", "cn_event_ticket", "票务平台", "演唱会门票", 880.0, {"event_cancelled": True, "ticket_amount": 880.0}),
         ("CN-HOTEL-15", "cn_hotel_cancel", "某酒店", "取消全额扣费", 1200.0, {"full_charge_on_cancel": True, "charged_amount": 1200.0}),
         ("CN-AGENCY-16", "cn_agency_fee", "某中介", "租房中介费", 2250.0, {"deal_not_closed": True, "agency_fee": 2250.0}),
+        ("CN-RENEW-17", "cn_auto_renewal", "某视频会员", "自动续费年费", 298.0, {"auto_renewed_without_notice": True, "renewal_amount": 298.0}),
+        ("CN-BB-18", "cn_broadband_cancel", "某运营商", "宽带预存余额", 600.0, {"cancel_blocked": True, "unused_amount": 420.0}),
+        ("CN-FLT-19", "cn_flight_refund_fee", "某航司", "退票手续费", 1180.0, {"flight_cancelled_by_airline": True, "refund_fee": 236.0}),
+        ("CN-RIDE-20", "cn_ride_hailing", "某网约车平台", "绕路多收费", 96.0, {"detour": True, "overcharged_amount": 38.0}),
+        ("CN-SHARE-21", "cn_shared_deposit", "某共享充电宝", "押金", 99.0, {"refund_timeout": True, "deposit_amount": 99.0}),
+        ("CN-ETC-22", "cn_etc_duplicate", "ETC 发行方", "重复扣费", 145.0, {"duplicate_charge": True, "duplicate_amount": 72.5}),
+        ("CN-WED-23", "cn_wedding_deposit", "某婚庆公司", "婚庆定金", 10000.0, {"business_closed": True, "deposit_amount": 10000.0}),
+        ("CN-RENO-24", "cn_renovation_deposit", "某装修公司", "装修定金", 20000.0, {"service_not_provided": True, "deposit_amount": 20000.0}),
+        ("CN-ABROAD-25", "cn_study_abroad", "某留学中介", "申请服务费", 30000.0, {"refund_refused": True, "used_milestones": 1, "total_milestones": 4}),
+        ("CN-PET-26", "cn_pet_medical", "某宠物医院", "绝育套餐预付", 1800.0, {"refund_refused": True, "unused_amount": 1200.0}),
+        ("CN-RENTALCAR-27", "cn_car_rental_deposit", "某租车平台", "租车押金扣款", 3000.0, {"unjustified_deduction": True, "withheld_amount": 800.0}),
+        ("CN-MOVIE-28", "cn_movie_ticket", "某影院", "电影票", 90.0, {"cinema_cancelled": True, "ticket_amount": 90.0}),
+        ("CN-TOPUP-29", "cn_topup_missing", "某充值平台", "话费充值", 100.0, {"not_credited": True, "topup_amount": 100.0}),
+        ("CN-BEAUTY-30", "cn_beauty_card", "某美容院", "美容年卡", 5000.0, {"business_closed": True, "used_times": 3, "total_times": 12}),
+        ("CN-MAT-31", "cn_maternity_center", "某月子中心", "月子套餐预付", 42800.0, {"refund_refused": True, "unused_amount": 42800.0}),
     ]
     return [VoucherRecord(voucher_id=v, category=c, provider=p, item_name=i, currency="CNY",
                           paid_amount=a, event_date="2026-12-20", metadata=m)

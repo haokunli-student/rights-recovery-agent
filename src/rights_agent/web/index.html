@@ -628,6 +628,9 @@
             </svg>
             <span id="btnOneClickText">一键生成中国境内 6 场景索赔包</span>
           </button>
+          <button id="btnCnExt" class="btn btn-ivory" type="button" style="margin-top:10px">
+            <span>一键演练 31 个中国消费维权场景（预付/押金/定金/续费等）</span>
+          </button>
         </div>
       </section>
 
@@ -1693,6 +1696,20 @@
       fileInput.value = "";
     });
 
+    $("btnCnExt").addEventListener("click", async () => {
+      const btn = $("btnCnExt"); btn.disabled = true;
+      try {
+        const resp = await fetch("/api/evaluate-demo", { method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ region: "cn_ext", language: "zh", as_of: "2027-01-01" }) });
+        if (!resp.ok) throw new Error(await resp.text());
+        const data = await resp.json();
+        state.editedBodies = {}; state.pdfVoucherSources = {};
+        renderResult(data.result);
+        $("resultsSection").scrollIntoView({ behavior: "smooth", block: "start" });
+        showNotice("已生成 31 个中国消费维权场景索赔包（人工审批后提交）。", "info");
+      } catch (err) { showNotice(`生成失败：${err.message}`, "warn"); }
+      finally { btn.disabled = false; }
+    });
     $("btnOneClick").addEventListener("click", async () => {
       clearNotice();
       const btn = $("btnOneClick");

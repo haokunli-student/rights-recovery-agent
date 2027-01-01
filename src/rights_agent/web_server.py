@@ -21,6 +21,7 @@ from .evidence_pdf import (
 )
 from .models import ClaimPacket, EligibilityAssessment, VoucherRecord
 from .ocr_adapter import has_local_ocr_support
+from .cn_scenarios import load_cn_extended_demo_vouchers
 from .orchestrator import RightsRecoveryAgent
 from .parser import (
     load_cn_demo_vouchers,
@@ -65,7 +66,9 @@ def _run_demo_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     language = str(payload.get("language", "auto")).strip().lower()
     as_of = _parse_date(str(payload.get("as_of", "2027-01-01")))
 
-    if region == "intl_ext":
+    if region == "cn_ext":
+        records = load_cn_extended_demo_vouchers()
+    elif region == "intl_ext":
         records = load_extended_demo_vouchers()
     elif region == "intl":
         records = load_demo_vouchers()

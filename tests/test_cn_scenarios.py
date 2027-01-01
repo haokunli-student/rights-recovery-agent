@@ -9,9 +9,9 @@ from rights_agent.rules import evaluate_voucher
 AS_OF = date(2027, 1, 1)
 
 
-def test_all_16_demo_scenarios_eligible():
+def test_all_demo_scenarios_eligible():
     records = load_cn_extended_demo_vouchers()
-    assert len(records) == 16 == len(SCENARIOS)
+    assert len(records) == 31 == len(SCENARIOS)
     for r in records:
         a = evaluate_voucher(r, AS_OF)
         assert a.eligible, (r.voucher_id, a.rule_code)
@@ -42,3 +42,14 @@ def test_claim_packet_zh_approval_gated():
     packet = build_claim_packet(r, evaluate_voucher(r, AS_OF))
     assert packet.approval_required and not packet.approved
     assert "第五十五条" in packet.body_markdown
+
+
+def test_batch3_amounts_and_claim_points():
+    recs = {r.voucher_id: r for r in load_cn_extended_demo_vouchers()}
+    assert evaluate_voucher(recs["CN-ABROAD-25"], AS_OF).estimated_recovery == 22500.0
+    assert evaluate_voucher(recs["CN-BEAUTY-30"], AS_OF).estimated_recovery == 3750.0
+    a = evaluate_voucher(recs["CN-RENEW-17"], AS_OF)
+    assert "索赔话术要点" in a.reasoning
+    packet = build_claim_packet(recs["CN-WED-23"], evaluate_voucher(recs["CN-WED-23"], AS_OF))
+    assert "第五百八十七条" in packet.body_markdown
+    assert packet.approval_required and not packet.approved

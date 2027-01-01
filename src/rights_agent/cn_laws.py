@@ -136,6 +136,7 @@ _CONSUMER_LAW_ART53 = LegalCitation("中华人民共和国消费者权益保护�
 _CONSUMER_LAW_ART55 = LegalCitation("中华人民共和国消费者权益保护法","2013年修正","第五十五条","经营者提供商品或者服务有欺诈行为的，应当按照消费者的要求增加赔偿其受到的损失，增加赔偿的金额为消费者购买商品的价款或者接受服务的费用的三倍；增加赔偿的金额不足五百元的，为五百元。")
 _CIVIL_CODE_ART19 = LegalCitation("中华人民共和国民法典","2020年通过","第十九条","八周岁以上的未成年人为限制民事行为能力人，实施民事法律行为由其法定代理人代理或者经其法定代理人同意、追认；但是，可以独立实施纯获利益的民事法律行为或者与其年龄、智力相适应的民事法律行为。")
 _CIVIL_CODE_ART703 = LegalCitation("中华人民共和国民法典","2020年通过","第七百零三条","租赁合同是出租人将租赁物交付承租人使用、收益，承租人支付租金的合同。")
+_CIVIL_CODE_ART587 = LegalCitation("中华人民共和国民法典","2020年通过","第五百八十七条","债务人履行债务的，定金应当抵作价款或者收回；给付定金的一方不履行债务或者履行债务不符合约定，致使不能实现合同目的的，无权请求返还定金；收受定金的一方不履行债务或者履行债务不符合约定，致使不能实现合同目的的，应当双倍返还定金。")
 _CIVIL_CODE_ART577 = LegalCitation("中华人民共和国民法典","2020年通过","第五百七十七条","当事人一方不履行合同义务或者履行合同义务不符合约定的，应当承担继续履行、采取补救措施或者赔偿损失等违约责任。")
 
 _RULE_TO_CITATIONS: Dict[str, List[LegalCitation]] = {
@@ -176,6 +177,21 @@ _RULE_TO_CITATIONS: Dict[str, List[LegalCitation]] = {
     "CN_EVENT_TICKET_REFUND": [_CIVIL_CODE_ART577, _CONSUMER_LAW_ART16],
     "CN_HOTEL_CANCEL_FEE": [_CONSUMER_LAW_ART16, _CIVIL_CODE_ART509],
     "CN_AGENCY_FEE_REFUND": [_CIVIL_CODE_ART577, _CONSUMER_LAW_ART16],
+    "CN_AUTO_RENEWAL_REFUND": [_CONSUMER_IMPL_ART10, _ONLINE_TRADING_ART18],
+    "CN_BROADBAND_CANCEL": [_CONSUMER_LAW_ART16, _CIVIL_CODE_ART509],
+    "CN_FLIGHT_REFUND_FEE": [_CAAC_SERVICE_ART25, _CONSUMER_LAW_ART16],
+    "CN_RIDE_HAILING_OVERCHARGE": [_CONSUMER_LAW_ART16, _CIVIL_CODE_ART509],
+    "CN_SHARED_DEPOSIT": [_CONSUMER_LAW_ART53, _CIVIL_CODE_ART577],
+    "CN_ETC_DUPLICATE": [_CIVIL_CODE_ART509, _CIVIL_CODE_ART577],
+    "CN_WEDDING_DEPOSIT": [_CIVIL_CODE_ART587, _CIVIL_CODE_ART577],
+    "CN_RENOVATION_DEPOSIT": [_CIVIL_CODE_ART587, _CONSUMER_LAW_ART53],
+    "CN_STUDY_ABROAD_REFUND": [_CONSUMER_LAW_ART53, _CIVIL_CODE_ART577],
+    "CN_PET_MEDICAL_REFUND": [_CONSUMER_LAW_ART53, _CONSUMER_LAW_ART16],
+    "CN_CAR_RENTAL_DEPOSIT": [_CIVIL_CODE_ART703, _CIVIL_CODE_ART509],
+    "CN_MOVIE_TICKET_REFUND": [_CIVIL_CODE_ART577, _CONSUMER_LAW_ART16],
+    "CN_TOPUP_NOT_ARRIVED": [_CIVIL_CODE_ART577, _CONSUMER_LAW_ART16],
+    "CN_BEAUTY_CARD_PREPAID": [_CONSUMER_LAW_ART53, _CIVIL_CODE_ART577],
+    "CN_MATERNITY_PREPAID": [_CONSUMER_LAW_ART53, _CONSUMER_LAW_ART16],
 
 }
 
