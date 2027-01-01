@@ -1,4 +1,4 @@
-"""Unit tests for the Personal Rights Recovery Agent (v0.6.2 — Verified PRC Legal Citations)."""
+"""Unit tests for the Personal Rights Recovery Agent (v0.8.2)."""
 
 import builtins
 import io
@@ -184,7 +184,6 @@ def test_verified_prc_legal_citations_embedded_in_all_cn_claims() -> None:
     result = agent.run(load_cn_demo_vouchers())
     pkts = {p.voucher_id: p for p in result.claim_packets}
 
-    # Verify exact real PRC statutes & article numbers in each scenario
     assert "《中华人民共和国消费者权益保护法》第十六条" in pkts["CN-JD-PP-01"].body_markdown
     assert "《中华人民共和国民法典》第五百零九条" in pkts["CN-JD-PP-01"].body_markdown
 
@@ -201,12 +200,10 @@ def test_verified_prc_legal_citations_embedded_in_all_cn_claims() -> None:
     assert "《中华人民共和国消费者权益保护法实施条例》第十条" in pkts["CN-SUB-06"].body_markdown
     assert "《网络交易监督管理办法》第十八条" in pkts["CN-SUB-06"].body_markdown
 
-    # Verify structured legal_citations metadata is populated
     for pkt in pkts.values():
         assert len(pkt.legal_citations) >= 1
         assert all("statute" in c and "article" in c for c in pkt.legal_citations)
 
-    # Verify food safety & flight involuntary refund & insurance law citations
     assert any(c.article == "第一百四十八条" for c in get_cn_legal_citations("CN_DELIVERY_FOOD_SAFETY"))
     assert any(c.article == "第二十五条" for c in get_cn_legal_citations("CAAC_FREE_REFUND_ELIGIBLE"))
     assert any(c.article == "第二十三条" for c in get_cn_legal_citations("CC_WARRANTY_ELIGIBLE"))
@@ -709,7 +706,7 @@ def test_scan_voucher_directory_mixed_files_recursion_and_skip_errors(tmp_path: 
         encoding="utf-8",
     )
 
-    (tmp_path / "boarding_pass.png").write_bytes(b"\x89PNG\r\n")
+    (tmp_path / "archive.zip").write_bytes(b"PK\x03\x04")
 
     nested = tmp_path / "2026-12"
     nested.mkdir()
@@ -764,7 +761,7 @@ def test_ui_helpers_upload_parsing_and_zip_bundle() -> None:
     assert pdf_records[0].category == "rail"
 
     with pytest.raises(ValueError, match="Unsupported file type"):
-        parse_uploaded_file_bytes("receipt.png", b"\x89PNG")
+        parse_uploaded_file_bytes("receipt.zip", b"PK\x03\x04")
 
     agent = RightsRecoveryAgent(as_of=date(2027, 1, 1))
     result = agent.run(load_demo_vouchers())
