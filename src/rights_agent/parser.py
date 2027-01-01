@@ -43,25 +43,37 @@ def _detect_currency(text: str) -> str:
     return "EUR"
 
 
+def _parse_amount_str(a: str) -> float:
+    a=a.strip().replace(" ","")
+    if "," in a and "." in a:
+        # German 1.234,56 or US 1,234.56
+        if a.rfind(",")>a.rfind("."): a=a.replace(".","").replace(",",".")
+        else: a=a.replace(",","")
+    elif "," in a:
+        a=a.replace(",",".")
+    return float(a)
+
 def _extract_paid_amount(text: str) -> float:
     """Extract paid amount without crossing newlines (prevents grabbing unrelated numbers like '10亿token')."""
-    # Priority 1: explicit paid/total amount on the same line
-    amount_str = _extract_first(
-        r"(?:实付款?|应付|合计|paid|total)[^\d\n]{0,12}(\d+(?:\.\d{1,2})?)",
-        text,
-        default="",
-    )
+    amount_str = _extract_first(r"(?:gesamtbetrag|bruttobetrag|rechnungsbetrag)[^\d]{0,20}(\d[\d.,]*\d|\d)", text, default="")
+    if not amount_str:
+        amount_str = _extract_first(r"(?:实付款?|应付|合计|paid|total)[^\d\n]{0,16}(\d[\d.,]*\d|\d)", text, default="")
     # Priority 2: other labeled amounts on the same line
     if not amount_str:
         amount_str = _extract_first(
-            r"(?:price|amount|运费|票价|金额|餐费)[^\d\n]{0,12}(\d+(?:\.\d{1,2})?)",
+            r"(?:price|amount|betrag|运费|票价|金额|餐费)[^\d\n]{0,12}(\d[\d.,]*\d|\d)",
             text,
             default="",
         )
     # Priority 3: currency symbol followed by digits
     if not amount_str:
-        amount_str = _extract_first(r"[€£¥￥$]\s*(\d+(?:\.\d{1,2})?)", text, default="0")
-    return float(amount_str) if amount_str else 0.0
+        amount_str = _extract_first(r"[€£¥￥$]\s*(\d[\d.,]*\d|\d)", text, default="0")
+    if not amount_str or amount_str=="0":
+        amount_str = _extract_first(r"(\d[\d.,]*,\d{2})\s*(?:€|EUR)", text, default="")
+    try:
+        return _parse_amount_str(amount_str) if amount_str else 0.0
+    except ValueError:
+        return 0.0
 
 
 def _extract_cn_shop_and_item(text: str) -> tuple[str, str]:
@@ -135,7 +147,10 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
     """Parse an unstructured receipt, ticket, or mobile order screenshot text (ZH & EN)."""
     lowered = text.lower()
     currency = _detect_currency(text)
-    event_date = _extract_first(r"(\d{4}-\d{2}-\d{2})", text, default="2026-12-28")
+    event_date = _extract_first(r"(\d{4}-\d{2}-\d{2})", text, default="")
+    if not event_date:
+        m=re.search(r"\b(\d{2})\.(\d{2})\.(\d{4})\b", text)
+        event_date=f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else "2026-12-28"
     paid_amount = _extract_paid_amount(text)
 
     vid = voucher_id or _extract_first(
@@ -444,8 +459,19 @@ def _load_single_file(
         payload = json.loads(content)
         if isinstance(payload, dict) and "vouchers" in payload:
             payload = payload["vouchers"]
+        if isinstance(payload, dict) and "fields" in payload:
+            f=payload.get("fields",{})
+            def ft(k):
+                v=f.get(k,{}); return str(v.get("text","")) if isinstance(v,dict) else str(v)
+            totals=payload.get("totals",{}) if isinstance(payload.get("totals"),dict) else {}
+            gross=totals.get("gross") or _parse_amount_str(ft("gross_total").replace("€","").strip() or "0")
+            date=ft("invoice_date")
+            m=re.match(r"(\d{2})\.(\d{2})\.(\d{4})",date)
+            if m: date=f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
+            return [VoucherRecord(voucher_id=ft("invoice_number") or file_path.stem.upper(),category="invoice",provider=ft("supplier_name") or "Supplier",item_name=ft("document_type") or "Rechnung",currency=str(payload.get("currency","EUR")).upper(),paid_amount=float(gross),event_date=date or "2026-12-28",metadata={"source":"label_json"})]
         if not isinstance(payload, list):
-            raise ValueError(f"Expected JSON list or {{'vouchers': [...]}} in {file_path}")
+            # graceful: treat arbitrary JSON as text
+            return [parse_voucher_text(content, voucher_id=file_path.stem.upper())]
         return records_from_dicts(payload)
 
     if suffix == ".pdf":
