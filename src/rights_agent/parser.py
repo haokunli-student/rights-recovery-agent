@@ -1,0 +1,222 @@
+"""Voucher ingestion and lightweight receipt/ticket text parser."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from .models import VoucherRecord
+
+
+def _extract_first(pattern: str, text: str, default: str = "") -> str:
+    match = re.search(pattern, text, flags=re.IGNORECASE)
+    return match.group(1).strip() if match else default
+
+
+def _detect_currency(text: str) -> str:
+    if "€" in text or re.search(r"\bEUR\b", text, re.IGNORECASE):
+        return "EUR"
+    if "¥" in text or "￥" in text or re.search(r"\b(CNY|RMB)\b", text, re.IGNORECASE):
+        return "CNY"
+    if "$" in text or re.search(r"\bUSD\b", text, re.IGNORECASE):
+        return "USD"
+    return "EUR"
+
+
+def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRecord:
+    """Parse an unstructured receipt, ticket, or order confirmation snippet."""
+    lowered = text.lower()
+    currency = _detect_currency(text)
+    event_date = _extract_first(r"(\d{4}-\d{2}-\d{2})", text, default="2026-12-28")
+    amount_str = _extract_first(
+        r"(?:paid|price|amount|total|实付|票价|金额)[^\d]{0,10}(\d+(?:\.\d{1,2})?)",
+        text,
+        default="",
+    )
+    if not amount_str:
+        amount_str = _extract_first(r"[€¥￥$]\s*(\d+(?:\.\d{1,2})?)", text, default="0")
+    paid_amount = float(amount_str) if amount_str else 0.0
+
+    vid = voucher_id or _extract_first(r"(?:order|pnr|ref|booking|订单号?)[:：\s#-]+([A-Z0-9-]{4,20})", text)
+    if not vid:
+        vid = "VOUCHER-TXT-001"
+
+    # Detect category
+    if any(k in lowered for k in ("flight", "airline", "eu261", "航班", "登机")):
+        provider = _extract_first(r"(?:airline|carrier|航司)[:：\s]+([^\n,;]+)", text, default="Unknown Airline")
+        flight_no = _extract_first(r"\b([A-Z]{2}\s?\d{2,4})\b", text, default="FL000")
+        delay_min = int(_extract_first(r"(?:delay|delayed|延误)[^\d]{0,10}(\d+)", text, default="0") or 0)
+        distance_km = int(_extract_first(r"(?:distance|航距|距离)[^\d]{0,10}(\d+)", text, default="1600") or 1600)
+        return VoucherRecord(
+            voucher_id=vid,
+            category="flight",
+            provider=provider,
+            item_name=f"Flight {flight_no}",
+            currency=currency,
+            paid_amount=paid_amount,
+            event_date=event_date,
+            metadata={
+                "flight_number": flight_no,
+                "delay_minutes": delay_min,
+                "distance_km": distance_km,
+                "extraordinary_circumstances": "weather" in lowered or "strike" in lowered,
+            },
+        )
+
+    if any(k in lowered for k in ("sncf", "tgv", "train", "rail", "ter", "高铁", "火车")):
+        provider = _extract_first(r"(?:operator|carrier|铁路)[:：\s]+([^\n,;]+)", text, default="SNCF")
+        if "sncf" in lowered or "tgv" in lowered:
+            provider = "SNCF"
+        train_no = _extract_first(r"\b((?:TGV|ICE|TER|G|D)\s?\d{2,5})\b", text, default="TRAIN-1")
+        delay_min = int(_extract_first(r"(?:delay|delayed|晚点|延误)[^\d]{0,10}(\d+)", text, default="0") or 0)
+        return VoucherRecord(
+            voucher_id=vid,
+            category="rail",
+            provider=provider,
+            item_name=f"Rail Ticket {train_no}",
+            currency=currency,
+            paid_amount=paid_amount,
+            event_date=event_date,
+            metadata={
+                "train_number": train_no,
+                "delay_minutes": delay_min,
+            },
+        )
+
+    if any(k in lowered for k in ("warranty", "保修", "质保", "defect", "故障")):
+        provider = _extract_first(r"(?:brand|merchant|store|商家|品牌)[:：\s]+([^\n,;]+)", text, default="Retailer")
+        item_name = _extract_first(r"(?:item|product|商品)[:：\s]+([^\n,;]+)", text, default="Electronic Device")
+        months = int(_extract_first(r"(\d+)\s*(?:months?|个月)", text, default="24") or 24)
+        return VoucherRecord(
+            voucher_id=vid,
+            category="warranty",
+            provider=provider,
+            item_name=item_name,
+            currency=currency,
+            paid_amount=paid_amount,
+            event_date=event_date,
+            metadata={
+                "warranty_months": months,
+                "has_defect": any(k in lowered for k in ("defect", "broken", "fault", "故障", "失灵", "坏了")),
+            },
+        )
+
+    # Default: e-commerce price protection
+    provider = _extract_first(r"(?:store|platform|merchant|平台|商家)[:：\s]+([^\n,;]+)", text, default="Online Store")
+    item_name = _extract_first(r"(?:item|product|商品)[:：\s]+([^\n,;]+)", text, default="Purchased Item")
+    curr_price_str = _extract_first(
+        r"(?:current|now|现价|降价至)[^\d]{0,10}(\d+(?:\.\d{1,2})?)",
+        text,
+        default="",
+    )
+    window_days = int(_extract_first(r"(?:window|保价期?)[^\d]{0,6}(\d+)", text, default="7") or 7)
+    metadata: Dict[str, Any] = {"protection_window_days": window_days}
+    if curr_price_str:
+        metadata["current_price"] = float(curr_price_str)
+
+    return VoucherRecord(
+        voucher_id=vid,
+        category="ecommerce",
+        provider=provider,
+        item_name=item_name,
+        currency=currency,
+        paid_amount=paid_amount,
+        event_date=event_date,
+        metadata=metadata,
+    )
+
+
+def records_from_dicts(raw_items: List[Dict[str, Any]]) -> List[VoucherRecord]:
+    records: List[VoucherRecord] = []
+    for item in raw_items:
+        records.append(
+            VoucherRecord(
+                voucher_id=str(item["voucher_id"]),
+                category=str(item["category"]).lower(),
+                provider=str(item["provider"]),
+                item_name=str(item["item_name"]),
+                currency=str(item.get("currency", "EUR")).upper(),
+                paid_amount=float(item["paid_amount"]),
+                event_date=str(item["event_date"]),
+                metadata=dict(item.get("metadata", {})),
+            )
+        )
+    return records
+
+
+def load_vouchers_from_path(path: str | Path) -> List[VoucherRecord]:
+    file_path = Path(path)
+    content = file_path.read_text(encoding="utf-8")
+    if file_path.suffix.lower() == ".json":
+        payload = json.loads(content)
+        if isinstance(payload, dict) and "vouchers" in payload:
+            payload = payload["vouchers"]
+        return records_from_dicts(payload)
+    return [parse_voucher_text(content, voucher_id=file_path.stem.upper())]
+
+
+def load_demo_vouchers() -> List[VoucherRecord]:
+    """Return 4 deterministic real-world demo vouchers across all supported rights rules."""
+    return [
+        VoucherRecord(
+            voucher_id="FLT-EU261-01",
+            category="flight",
+            provider="Air France",
+            item_name="CDG -> ATH (AF1532)",
+            currency="EUR",
+            paid_amount=245.0,
+            event_date="2026-12-20",
+            metadata={
+                "flight_number": "AF1532",
+                "booking_ref": "XJ92KL",
+                "delay_minutes": 215,
+                "distance_km": 2100,
+                "extraordinary_circumstances": False,
+            },
+        ),
+        VoucherRecord(
+            voucher_id="RAIL-SNCF-02",
+            category="rail",
+            provider="SNCF Voyageurs",
+            item_name="Paris Gare de Lyon -> Lyon Part-Dieu (TGV 6611)",
+            currency="EUR",
+            paid_amount=88.0,
+            event_date="2026-12-26",
+            metadata={
+                "train_number": "TGV 6611",
+                "booking_ref": "SN8841",
+                "delay_minutes": 75,
+            },
+        ),
+        VoucherRecord(
+            voucher_id="SHOP-PP-03",
+            category="ecommerce",
+            provider="JD.com",
+            item_name="Sony WH-1000XM5 Wireless Headphones",
+            currency="CNY",
+            paid_amount=1999.0,
+            event_date="2026-12-28",
+            metadata={
+                "order_id": "JD-20261228-9941",
+                "current_price": 1699.0,
+                "protection_window_days": 7,
+            },
+        ),
+        VoucherRecord(
+            voucher_id="WARR-EU-04",
+            category="warranty",
+            provider="Fnac / Lenovo",
+            item_name="ThinkPad X1 Carbon (24-Month EU Legal Warranty)",
+            currency="EUR",
+            paid_amount=1499.0,
+            event_date="2025-01-20",
+            metadata={
+                "serial_number": "PF4X-DEMO-991",
+                "warranty_months": 24,
+                "has_defect": False,
+                "reminder_window_days": 45,
+            },
+        ),
+    ]

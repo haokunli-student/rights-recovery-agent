@@ -1,0 +1,5 @@
+Airline: Air France
+Booking Ref: PNR-8891A
+Flight: AF1532 CDG -> ATH on 2026-12-20
+Paid: EUR 245.00
+Arrival delayed 215 minutes (distance 2100 km).

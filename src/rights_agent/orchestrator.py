@@ -1,0 +1,68 @@
+"""Stateful orchestrator for the Personal Rights Recovery Agent."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Dict, List, Optional
+
+from .calendar_export import build_reminders, export_ics
+from .claims import build_claim_packet, build_summary_markdown
+from .models import AgentRunResult, VoucherRecord
+from .rules import evaluate_voucher
+
+
+class RightsRecoveryAgent:
+    """Executes the Ingest -> Evaluate -> Draft Claims -> Export Reminders -> Summarize loop."""
+
+    def __init__(self, as_of: Optional[date] = None) -> None:
+        self.as_of = as_of or date.today()
+
+    def run(self, records: List[VoucherRecord]) -> AgentRunResult:
+        result = AgentRunResult(as_of_date=self.as_of.isoformat(), records=list(records))
+        result.log(
+            "ingest",
+            f"Loaded {len(records)} voucher(s) for rights evaluation.",
+            {"voucher_ids": [r.voucher_id for r in records]},
+        )
+
+        totals: Dict[str, float] = {}
+        for rec in records:
+            assess = evaluate_voucher(rec, as_of=self.as_of)
+            result.assessments.append(assess)
+            if assess.eligible and assess.estimated_recovery > 0:
+                totals[assess.currency] = round(
+                    totals.get(assess.currency, 0.0) + assess.estimated_recovery, 2
+                )
+
+        result.total_recoverable_by_currency = totals
+        eligible_count = sum(1 for a in result.assessments if a.eligible)
+        result.log(
+            "evaluate",
+            f"Evaluated {len(records)} vouchers; found {eligible_count} actionable item(s).",
+            {"totals": totals},
+        )
+
+        record_map = {r.voucher_id: r for r in records}
+        for assess in result.assessments:
+            if assess.eligible:
+                packet = build_claim_packet(record_map[assess.voucher_id], assess)
+                result.claim_packets.append(packet)
+
+        result.log(
+            "draft_claims",
+            f"Generated {len(result.claim_packets)} approval-gated claim packet(s).",
+            {"all_approval_gated": all(p.approval_required and not p.approved for p in result.claim_packets)},
+        )
+
+        reminders = build_reminders(records, result.assessments)
+        result.reminders = reminders
+        result.ics_content = export_ics(reminders)
+        result.log(
+            "schedule_reminders",
+            f"Exported {len(reminders)} deadline reminder(s) to RFC 5545 .ics format.",
+        )
+
+        result.summary_markdown = build_summary_markdown(result)
+        result.log("summarize", "Synthesized executive Markdown rights recovery report.")
+
+        return result
