@@ -50,6 +50,7 @@ class ClaimPacket:
     approval_required: bool = True
     approved: bool = False
     language: str = "en"  # "en" | "zh"
+    legal_citations: List[Dict[str, str]] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -106,6 +107,7 @@ class EscalationLetter:
     body_markdown: str
     approval_required: bool = True
     approved: bool = False
+    legal_citations: List[Dict[str, str]] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

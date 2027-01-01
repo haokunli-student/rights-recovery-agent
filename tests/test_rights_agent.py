@@ -1,4 +1,4 @@
-"""Unit tests for the Personal Rights Recovery Agent (v0.6.1 — CJK PDF & HTML Binders)."""
+"""Unit tests for the Personal Rights Recovery Agent (v0.6.2 — Verified PRC Legal Citations)."""
 
 import builtins
 import io
@@ -21,6 +21,7 @@ from rights_agent import (
     build_evidence_binder_html,
     build_evidence_binder_pdf,
     extract_text_from_pdf,
+    get_cn_legal_citations,
     load_cn_demo_vouchers,
     load_extended_demo_vouchers,
     load_vouchers_from_path,
@@ -124,6 +125,7 @@ def test_end_to_end_demo_pipeline_and_guardrails() -> None:
     packets_by_id = {p.voucher_id: p for p in result.claim_packets}
     assert packets_by_id["SHOP-PP-03"].language == "zh"
     assert "保价" in packets_by_id["SHOP-PP-03"].subject
+    assert "消费者权益保护法" in packets_by_id["SHOP-PP-03"].body_markdown
     assert packets_by_id["FLT-EU261-01"].language == "en"
     assert "Formal Claim Request" in packets_by_id["FLT-EU261-01"].subject
 
@@ -169,25 +171,60 @@ def test_china_mainland_demo_rules_and_escalations(tmp_path: Path) -> None:
 
     esc_by_id = {e.voucher_id: e for e in tracker.generate_escalations(as_of=as_of)}
     assert "12305" in esc_by_id["CN-SF-04"].authority
+    assert "快递暂行条例" in esc_by_id["CN-SF-04"].body_markdown
     assert "12326" in esc_by_id["CN-CAAC-02"].authority
+    assert "航班正常管理规定" in esc_by_id["CN-CAAC-02"].body_markdown
     assert "12315" in esc_by_id["CN-JD-PP-01"].authority
+    assert "消费者权益保护法" in esc_by_id["CN-JD-PP-01"].body_markdown
+
+
+def test_verified_prc_legal_citations_embedded_in_all_cn_claims() -> None:
+    as_of = date(2027, 1, 1)
+    agent = RightsRecoveryAgent(as_of=as_of, language="zh")
+    result = agent.run(load_cn_demo_vouchers())
+    pkts = {p.voucher_id: p for p in result.claim_packets}
+
+    # Verify exact real PRC statutes & article numbers in each scenario
+    assert "《中华人民共和国消费者权益保护法》第十六条" in pkts["CN-JD-PP-01"].body_markdown
+    assert "《中华人民共和国民法典》第五百零九条" in pkts["CN-JD-PP-01"].body_markdown
+
+    assert "《航班正常管理规定》第二十九条" in pkts["CN-CAAC-02"].body_markdown
+
+    assert "《中国国家铁路集团有限公司铁路旅客运输规程》第五十条" in pkts["CN-12306-03"].body_markdown
+    assert "《中国国家铁路集团有限公司铁路旅客运输规程》第五十一条" in pkts["CN-12306-03"].body_markdown
+
+    assert "《快递暂行条例》第二十七条" in pkts["CN-SF-04"].body_markdown
+
+    assert "《中华人民共和国消费者权益保护法》第二十四条" in pkts["CN-SANBAO-05"].body_markdown
+    assert "《部分商品修理更换退货责任规定》第十条" in pkts["CN-SANBAO-05"].body_markdown
+
+    assert "《中华人民共和国消费者权益保护法实施条例》第十条" in pkts["CN-SUB-06"].body_markdown
+    assert "《网络交易监督管理办法》第十八条" in pkts["CN-SUB-06"].body_markdown
+
+    # Verify structured legal_citations metadata is populated
+    for pkt in pkts.values():
+        assert len(pkt.legal_citations) >= 1
+        assert all("statute" in c and "article" in c for c in pkt.legal_citations)
+
+    # Verify food safety & flight involuntary refund & insurance law citations
+    assert any(c.article == "第一百四十八条" for c in get_cn_legal_citations("CN_DELIVERY_FOOD_SAFETY"))
+    assert any(c.article == "第二十五条" for c in get_cn_legal_citations("CAAC_FREE_REFUND_ELIGIBLE"))
+    assert any(c.article == "第二十三条" for c in get_cn_legal_citations("CC_WARRANTY_ELIGIBLE"))
 
 
 def test_cjk_html_binder_and_pdf_reportlab_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
     as_of = date(2027, 1, 1)
     cn_records = load_cn_demo_vouchers()
-    jd_rec = cn_records[0]  # 京东自营 + 索尼耳机
+    jd_rec = cn_records[0]
     jd_assess = evaluate_voucher(jd_rec, as_of=as_of)
     jd_pkt = build_claim_packet(jd_rec, jd_assess, language="zh")
 
-    # 1) UTF-8 printable HTML binder preserves Chinese losslessly
     html_binder = build_evidence_binder_html(jd_rec, jd_assess, jd_pkt)
     assert '<meta charset="utf-8" />' in html_binder
     assert "权益维权证据合订本" in html_binder
     assert "索尼 WH-1000XM5 降噪耳机" in html_binder
-    assert "京东自营" in html_binder
+    assert "消费者权益保护法" in html_binder
 
-    # 2) Custom ReportLab renderer path is invoked when prefer_reportlab=True
     captured_titles: List[str] = []
 
     def _fake_reportlab(title: str, lines: List[str]) -> bytes:
@@ -202,7 +239,6 @@ def test_cjk_html_binder_and_pdf_reportlab_fallback(monkeypatch: pytest.MonkeyPa
     assert b"reportlab-stsong-light" in pdf_rl
     assert len(captured_titles) == 1
 
-    # 3) Missing reportlab gracefully falls back to pure-Python PDF with clear ASCII CJK notice
     real_import = builtins.__import__
 
     def _block_reportlab(name: str, *args: Any, **kwargs: Any) -> Any:
@@ -234,6 +270,8 @@ def test_china_delivery_and_express_text_parsers() -> None:
     assert res_mt.eligible is True
     assert res_mt.rule_code == "CN_DELIVERY_FOOD_SAFETY"
     assert res_mt.estimated_recovery == 1000.0
+    pkt_mt = build_claim_packet(meituan, res_mt, language="zh")
+    assert "《中华人民共和国食品安全法》第一百四十八条" in pkt_mt.body_markdown
 
 
 def test_bilingual_language_detection_and_explicit_override() -> None:
@@ -324,6 +362,7 @@ def test_credit_card_extended_warranty_rules_and_parser() -> None:
     pkt_zh = build_claim_packet(in_base, res_base)
     assert pkt_zh.language == "zh"
     assert "信用卡权益理赔申请" in pkt_zh.subject
+    assert "《中华人民共和国保险法》第二十三条" in pkt_zh.body_markdown
 
     not_card = VoucherRecord(
         voucher_id="CC-03",

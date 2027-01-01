@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rights-recovery-agent"
-version = "0.6.1"
-description = "Local-first personal Rights Recovery Agent with China Mainland-first UI & rules, bilingual CJK PDF & printable HTML evidence binders, batch scanning, SQLite tracker & escalation, Streamlit UI, and MCP server."
+version = "0.6.2"
+description = "Local-first personal Rights Recovery Agent with China Mainland-first UI, verified PRC legal citations, bilingual CJK PDF & HTML binders, SQLite tracker & escalation, Streamlit UI, and MCP server."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

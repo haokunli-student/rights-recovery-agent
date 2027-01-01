@@ -1,6 +1,7 @@
 """Local-first personal Rights Recovery Agent."""
 
 from .adapters import ImapVoucherScanner, LiveVerificationService, MultimodalVoucherAdapter
+from .cn_laws import LegalCitation, format_cn_legal_basis, get_cn_legal_citations
 from .evidence_pdf import (
     build_evidence_binder_html,
     build_evidence_binder_pdf,
@@ -40,6 +41,7 @@ __all__ = [
     "EligibilityAssessment",
     "EscalationLetter",
     "ImapVoucherScanner",
+    "LegalCitation",
     "LiveVerificationService",
     "MultimodalVoucherAdapter",
     "PdfDependencyError",
@@ -50,6 +52,8 @@ __all__ = [
     "build_evidence_binder_pdf",
     "contains_cjk",
     "extract_text_from_pdf",
+    "format_cn_legal_basis",
+    "get_cn_legal_citations",
     "has_reportlab_cjk_support",
     "load_cn_demo_vouchers",
     "load_demo_vouchers",
