@@ -1,0 +1,66 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install ".[ocr,pdf,pdf-cjk]" pyinstaller
+
+      - name: Build exe bundle
+        run: python packaging/build_exe.py
+
+      - name: Smoke test exe
+        shell: pwsh
+        run: |
+          $exe = "dist\RightsRecovery\RightsRecovery.exe"
+          if (-not (Test-Path $exe)) { throw "exe not found: $exe" }
+          $proc = Start-Process -FilePath $exe -ArgumentList "--no-browser","--port","18765" -PassThru
+          try {
+            $ok = $false
+            foreach ($i in 1..60) {
+              try {
+                $health = Invoke-RestMethod -Uri "http://127.0.0.1:18765/api/health" -TimeoutSec 2
+                if ($health.status -eq "ok") { $ok = $true; break }
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $ok) { throw "health check failed" }
+            Write-Host "health: status=$($health.status) local_ocr=$($health.local_ocr) tracker_db=$($health.tracker_db)"
+            if (-not $health.local_ocr) { throw "OCR not available in bundle" }
+            $body = @{ region = "cn"; language = "auto"; as_of = "2027-01-01" } | ConvertTo-Json
+            $demo = Invoke-RestMethod -Uri "http://127.0.0.1:18765/api/evaluate-demo" -Method Post -Body $body -ContentType "application/json" -TimeoutSec 30
+            if (-not $demo.result) { throw "evaluate-demo returned no result" }
+            Write-Host "evaluate-demo ok"
+          } finally {
+            if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+          }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RightsRecovery-Windows
+          path: dist/RightsRecovery-Windows.zip
+          if-no-files-found: error
+
+      - name: Attach to Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/RightsRecovery-Windows.zip
