@@ -1,8 +1,21 @@
 """Unit tests for the Personal Rights Recovery Agent."""
 
+import builtins
+import json
 from datetime import date
+from pathlib import Path
+from typing import Any, List
 
-from rights_agent import RightsRecoveryAgent, VoucherRecord
+import pytest
+
+from rights_agent import (
+    PdfDependencyError,
+    RightsRecoveryAgent,
+    VoucherRecord,
+    extract_text_from_pdf,
+    load_vouchers_from_path,
+    scan_voucher_directory,
+)
 from rights_agent.parser import load_demo_vouchers, parse_voucher_text
 from rights_agent.rules import evaluate_voucher
 
@@ -111,3 +124,131 @@ def test_end_to_end_demo_pipeline_and_guardrails() -> None:
         "schedule_reminders",
         "summarize",
     ]
+
+
+class _FakePdfPage:
+    def __init__(self, text: str) -> None:
+        self._text = text
+
+    def extract_text(self) -> str:
+        return self._text
+
+
+class _FakePdfReader:
+    def __init__(self, _path: str) -> None:
+        self.pages: List[_FakePdfPage] = [
+            _FakePdfPage("SNCF E-Ticket TGV 6611\nDate: 2026-12-26"),
+            _FakePdfPage("Paid: EUR 80.00\nArrival delayed 125 minutes."),
+        ]
+
+
+def test_pdf_adapter_with_pypdf_compatible_reader(tmp_path: Path) -> None:
+    pdf_file = tmp_path / "sncf_ticket.pdf"
+    pdf_file.write_bytes(b"%PDF-1.4\n%fake-demo-pdf\n")
+
+    extracted = extract_text_from_pdf(pdf_file, reader_cls=_FakePdfReader)
+    assert "TGV 6611" in extracted
+    assert "125 minutes" in extracted
+
+    records = load_vouchers_from_path(
+        pdf_file,
+        pdf_extractor=lambda p: extract_text_from_pdf(p, reader_cls=_FakePdfReader),
+    )
+    assert len(records) == 1
+    assert records[0].category == "rail"
+    assert records[0].provider == "SNCF"
+    assert records[0].paid_amount == 80.0
+    assert records[0].metadata["delay_minutes"] == 125
+
+
+def test_pdf_adapter_missing_pypdf_raises_helpful_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pdf_file = tmp_path / "invoice.pdf"
+    pdf_file.write_bytes(b"%PDF-1.4\n")
+
+    real_import = builtins.__import__
+
+    def _blocked_import(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name == "pypdf":
+            raise ImportError("No module named 'pypdf'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _blocked_import)
+
+    with pytest.raises(PdfDependencyError, match=r"pip install -e '\.\[pdf\]'"):
+        extract_text_from_pdf(pdf_file)
+
+
+def test_scan_voucher_directory_mixed_files_recursion_and_skip_errors(tmp_path: Path) -> None:
+    # 1) Top-level JSON voucher
+    json_file = tmp_path / "flight.json"
+    json_file.write_text(
+        json.dumps(
+            [
+                {
+                    "voucher_id": "FLT-DIR-01",
+                    "category": "flight",
+                    "provider": "Air France",
+                    "item_name": "CDG -> MAD",
+                    "currency": "EUR",
+                    "paid_amount": 180.0,
+                    "event_date": "2026-12-20",
+                    "metadata": {"delay_minutes": 200, "distance_km": 1050},
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    # 2) Top-level TXT voucher
+    txt_file = tmp_path / "jd_order.txt"
+    txt_file.write_text(
+        "Platform: JD.com\nOrder: JD-9912\nItem: Mechanical Keyboard\n"
+        "Date: 2026-12-29\nPaid: CNY 599\nCurrent: CNY 499\nWindow: 7 days",
+        encoding="utf-8",
+    )
+
+    # 3) Unsupported image file (must be ignored silently)
+    (tmp_path / "boarding_pass.png").write_bytes(b"\x89PNG\r\n")
+
+    # 4) Nested subdirectory containing a valid PDF and a broken PDF
+    nested = tmp_path / "2026-12"
+    nested.mkdir()
+    good_pdf = nested / "tgv_receipt.pdf"
+    good_pdf.write_bytes(b"%PDF-1.4\n")
+    bad_pdf = nested / "corrupted.pdf"
+    bad_pdf.write_bytes(b"%PDF-broken")
+
+    def _custom_pdf_extractor(path: Path) -> str:
+        if path.name == "corrupted.pdf":
+            raise ValueError("Corrupted PDF stream")
+        return extract_text_from_pdf(path, reader_cls=_FakePdfReader)
+
+    # Non-recursive scan sees only top-level JSON + TXT
+    top_only = scan_voucher_directory(
+        tmp_path, recursive=False, pdf_extractor=_custom_pdf_extractor, skip_errors=True
+    )
+    assert len(top_only.records) == 2
+    assert len(top_only.skipped_files) == 0
+
+    # Recursive scan loads JSON + TXT + nested good PDF, and records corrupted PDF in skipped_files
+    full_scan = scan_voucher_directory(
+        tmp_path, recursive=True, pdf_extractor=_custom_pdf_extractor, skip_errors=True
+    )
+    assert len(full_scan.records) == 3
+    assert len(full_scan.files_scanned) == 3
+    assert len(full_scan.skipped_files) == 1
+    assert "corrupted.pdf" in full_scan.skipped_files[0]["file"]
+
+    # Strict mode raises on corrupted PDF
+    with pytest.raises(ValueError, match="Corrupted PDF stream"):
+        scan_voucher_directory(
+            tmp_path, recursive=True, pdf_extractor=_custom_pdf_extractor, skip_errors=False
+        )
+
+    # End-to-end evaluation of scanned records:
+    # Air France short-haul (250 EUR) + SNCF 125 min = 50% of 80 EUR (40 EUR) = 290 EUR; JD = 100 CNY
+    agent = RightsRecoveryAgent(as_of=date(2027, 1, 1))
+    result = agent.run(full_scan.records)
+    assert result.total_recoverable_by_currency == {"EUR": 290.0, "CNY": 100.0}

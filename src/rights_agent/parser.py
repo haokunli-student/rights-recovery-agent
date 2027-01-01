@@ -1,13 +1,28 @@
-"""Voucher ingestion and lightweight receipt/ticket text parser."""
+"""Voucher ingestion, batch directory scanning, and receipt/ticket text parser."""
 
 from __future__ import annotations
 
 import json
 import re
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from .models import VoucherRecord
+from .pdf_adapter import extract_text_from_pdf
+
+SUPPORTED_EXTENSIONS = {".json", ".txt", ".md", ".pdf"}
+
+
+@dataclass
+class DirectoryScanResult:
+    directory: str
+    records: List[VoucherRecord] = field(default_factory=list)
+    files_scanned: List[str] = field(default_factory=list)
+    skipped_files: List[Dict[str, str]] = field(default_factory=list)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
 
 
 def _extract_first(pattern: str, text: str, default: str = "") -> str:
@@ -146,15 +161,95 @@ def records_from_dicts(raw_items: List[Dict[str, Any]]) -> List[VoucherRecord]:
     return records
 
 
-def load_vouchers_from_path(path: str | Path) -> List[VoucherRecord]:
-    file_path = Path(path)
-    content = file_path.read_text(encoding="utf-8")
-    if file_path.suffix.lower() == ".json":
+def _load_single_file(
+    file_path: Path,
+    pdf_extractor: Optional[Callable[[Path], str]] = None,
+) -> List[VoucherRecord]:
+    suffix = file_path.suffix.lower()
+    if suffix == ".json":
+        content = file_path.read_text(encoding="utf-8")
         payload = json.loads(content)
         if isinstance(payload, dict) and "vouchers" in payload:
             payload = payload["vouchers"]
+        if not isinstance(payload, list):
+            raise ValueError(f"Expected JSON list or {{'vouchers': [...]}} in {file_path}")
         return records_from_dicts(payload)
+
+    if suffix == ".pdf":
+        extractor = pdf_extractor or extract_text_from_pdf
+        extracted_text = extractor(file_path)
+        if not extracted_text.strip():
+            raise ValueError(f"No extractable text found in PDF: {file_path}")
+        return [parse_voucher_text(extracted_text, voucher_id=file_path.stem.upper())]
+
+    content = file_path.read_text(encoding="utf-8")
     return [parse_voucher_text(content, voucher_id=file_path.stem.upper())]
+
+
+def scan_voucher_directory(
+    directory: str | Path,
+    *,
+    recursive: bool = True,
+    pdf_extractor: Optional[Callable[[Path], str]] = None,
+    skip_errors: bool = True,
+) -> DirectoryScanResult:
+    """Batch-scan a local folder for .json, .txt, .md, and .pdf vouchers."""
+    root = Path(directory)
+    if not root.is_dir():
+        raise NotADirectoryError(f"Not a directory: {root}")
+
+    iterator = root.rglob("*") if recursive else root.glob("*")
+    candidates = sorted(
+        p for p in iterator if p.is_file() and p.suffix.lower() in SUPPORTED_EXTENSIONS
+    )
+
+    scan_result = DirectoryScanResult(directory=str(root))
+    for file_path in candidates:
+        try:
+            loaded = _load_single_file(file_path, pdf_extractor=pdf_extractor)
+            scan_result.records.extend(loaded)
+            scan_result.files_scanned.append(str(file_path))
+        except Exception as exc:
+            if not skip_errors:
+                raise
+            scan_result.skipped_files.append({"file": str(file_path), "reason": str(exc)})
+
+    return scan_result
+
+
+def load_vouchers_from_directory(
+    directory: str | Path,
+    *,
+    recursive: bool = True,
+    pdf_extractor: Optional[Callable[[Path], str]] = None,
+    skip_errors: bool = True,
+) -> List[VoucherRecord]:
+    """Convenience helper returning only the parsed VoucherRecord list from a folder."""
+    return scan_voucher_directory(
+        directory,
+        recursive=recursive,
+        pdf_extractor=pdf_extractor,
+        skip_errors=skip_errors,
+    ).records
+
+
+def load_vouchers_from_path(
+    path: str | Path,
+    *,
+    recursive: bool = True,
+    pdf_extractor: Optional[Callable[[Path], str]] = None,
+    skip_errors: bool = False,
+) -> List[VoucherRecord]:
+    """Load vouchers from either a single file (.json/.txt/.md/.pdf) or a directory."""
+    target = Path(path)
+    if target.is_dir():
+        return load_vouchers_from_directory(
+            target,
+            recursive=recursive,
+            pdf_extractor=pdf_extractor,
+            skip_errors=skip_errors,
+        )
+    return _load_single_file(target, pdf_extractor=pdf_extractor)
 
 
 def load_demo_vouchers() -> List[VoucherRecord]:

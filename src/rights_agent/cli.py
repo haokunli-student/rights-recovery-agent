@@ -8,7 +8,7 @@ from datetime import date
 from pathlib import Path
 
 from .orchestrator import RightsRecoveryAgent
-from .parser import load_demo_vouchers, load_vouchers_from_path
+from .parser import load_demo_vouchers, load_vouchers_from_path, scan_voucher_directory
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -19,7 +19,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--input",
         default="",
-        help="Path to a .json voucher list or a plain-text receipt/ticket file.",
+        help="Path to a .json/.txt/.md/.pdf file OR a local folder to batch-scan.",
+    )
+    parser.add_argument(
+        "--no-recursive",
+        action="store_true",
+        help="When --input is a folder, only scan the top-level directory.",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Fail immediately if any file in a scanned folder fails to parse (e.g. missing pypdf).",
     )
     parser.add_argument(
         "--offline-demo",
@@ -42,11 +52,22 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> None:
     args = build_parser().parse_args()
     as_of = date.fromisoformat(args.as_of) if args.as_of else date.today()
+    skipped_files = []
 
     if args.offline_demo or not args.input:
         records = load_demo_vouchers()
     else:
-        records = load_vouchers_from_path(args.input)
+        target = Path(args.input)
+        if target.is_dir():
+            scan = scan_voucher_directory(
+                target,
+                recursive=not args.no_recursive,
+                skip_errors=not args.strict,
+            )
+            records = scan.records
+            skipped_files = scan.skipped_files
+        else:
+            records = load_vouchers_from_path(target)
 
     agent = RightsRecoveryAgent(as_of=as_of)
     result = agent.run(records)
@@ -69,6 +90,11 @@ def main() -> None:
         print(f"Estimated recoverable totals: {result.total_recoverable_by_currency}")
     else:
         print(result.summary_markdown)
+
+    if skipped_files:
+        print(f"\nSkipped {len(skipped_files)} file(s) during directory scan:")
+        for item in skipped_files:
+            print(f"- {item['file']}: {item['reason']}")
 
 
 if __name__ == "__main__":

@@ -7,7 +7,12 @@ from datetime import date
 from typing import Any, Dict, List
 
 from .orchestrator import RightsRecoveryAgent
-from .parser import load_demo_vouchers, parse_voucher_text, records_from_dicts
+from .parser import (
+    load_demo_vouchers,
+    parse_voucher_text,
+    records_from_dicts,
+    scan_voucher_directory,
+)
 from .rules import evaluate_voucher
 
 
@@ -55,6 +60,18 @@ def create_mcp_server() -> Any:
         records = _resolve_records(vouchers_json, offline_demo)
         agent = RightsRecoveryAgent(as_of=_resolve_date(as_of_date))
         return agent.run(records).to_dict()
+
+    @mcp.tool()
+    def tool_scan_voucher_directory(
+        directory: str, recursive: bool = True, as_of_date: str = ""
+    ) -> Dict[str, Any]:
+        """Batch-scan a local folder (.json/.txt/.md/.pdf) and run the full Rights Recovery Agent pipeline."""
+        scan = scan_voucher_directory(directory=directory, recursive=recursive, skip_errors=True)
+        agent = RightsRecoveryAgent(as_of=_resolve_date(as_of_date))
+        run_result = agent.run(scan.records).to_dict()
+        run_result["files_scanned"] = scan.files_scanned
+        run_result["skipped_files"] = scan.skipped_files
+        return run_result
 
     @mcp.tool()
     def tool_export_reminders_ics(

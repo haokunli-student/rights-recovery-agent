@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rights-recovery-agent"
-version = "0.1.0"
-description = "Local-first personal Rights Recovery Agent for EU261 flights, rail delays, price protection, and warranty claims with approval-gated packets, .ics reminders, and MCP server."
+version = "0.2.0"
+description = "Local-first personal Rights Recovery Agent for EU261 flights, rail delays, price protection, and warranty claims with batch folder scanning, optional PDF extraction, approval-gated packets, .ics reminders, and MCP server."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -13,7 +13,9 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+pdf = ["pypdf>=5.0"]
 mcp = ["mcp>=1.2.0"]
+all = ["pypdf>=5.0", "mcp>=1.2.0"]
 
 [project.scripts]
 rights-agent = "rights_agent.cli:main"
