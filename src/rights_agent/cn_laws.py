@@ -1,9 +1,4 @@
-"""Verified PRC legal statutes and regulatory citations for Chinese claim & escalation letters.
-
-Every statute title, issuing authority / order number, and article number in this registry
-corresponds to real, currently effective People's Republic of China laws, administrative
-regulations, and ministerial rules.
-"""
+"""Verified PRC legal statutes and regulatory citations for Chinese claim & escalation letters."""
 
 from __future__ import annotations
 
@@ -25,8 +20,6 @@ class LegalCitation:
         return f"- **《{self.statute}》{self.article}**（{self.reference}）：{self.summary}"
 
 
-# --- Verified Statutory & Regulatory Clause Registry ---
-
 _CONSUMER_LAW_ART16 = LegalCitation(
     statute="中华人民共和国消费者权益保护法",
     reference="2013年修正",
@@ -39,6 +32,13 @@ _CONSUMER_LAW_ART24 = LegalCitation(
     reference="2013年修正",
     article="第二十四条",
     summary="经营者提供的商品或者服务不符合质量要求的，消费者可以依照国家规定、当事人约定退货，或者要求经营者履行更换、修理等义务；依照规定进行退货、更换、修理的，经营者应当承担运输等必要费用。",
+)
+
+_CONSUMER_LAW_ART25 = LegalCitation(
+    statute="中华人民共和国消费者权益保护法",
+    reference="2013年修正",
+    article="第二十五条",
+    summary="经营者采用网络、电视、电话、邮购等方式销售商品，消费者有权自收到商品之日起七日内退货，且无需说明理由（法定四类除外）；经营者应当自收到退回商品之日起七日内返还消费者支付的商品价款。",
 )
 
 _CIVIL_CODE_ART509 = LegalCitation(
@@ -135,6 +135,7 @@ _INSURANCE_LAW_ART23 = LegalCitation(
 
 _RULE_TO_CITATIONS: Dict[str, List[LegalCitation]] = {
     "PP_ELIGIBLE": [_CONSUMER_LAW_ART16, _CIVIL_CODE_ART509],
+    "CN_7D_NO_REASON_RETURN": [_CONSUMER_LAW_ART25, _CONSUMER_LAW_ART16],
     "CN_SANBAO_7D_RETURN": [_CONSUMER_LAW_ART24, _SANBAO_ART9],
     "CN_SANBAO_15D_EXCHANGE": [_CONSUMER_LAW_ART24, _SANBAO_ART10],
     "WARRANTY_REPAIR_ELIGIBLE": [_CONSUMER_LAW_ART24, _CIVIL_CODE_ART509],

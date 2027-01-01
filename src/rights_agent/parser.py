@@ -1,4 +1,4 @@
-"""Voucher ingestion, batch directory scanning, and China + International receipt/ticket parser."""
+"""Voucher ingestion, batch directory scanning, JPG/PNG/scanned-PDF OCR, and China + International parser."""
 
 from __future__ import annotations
 
@@ -9,9 +9,10 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from .models import VoucherRecord
+from .ocr_adapter import IMAGE_EXTENSIONS, extract_text_from_image_file
 from .pdf_adapter import extract_text_from_pdf
 
-SUPPORTED_EXTENSIONS = {".json", ".txt", ".md", ".pdf"}
+SUPPORTED_EXTENSIONS = {".json", ".txt", ".md", ".pdf"} | IMAGE_EXTENSIONS
 
 
 @dataclass
@@ -42,13 +43,72 @@ def _detect_currency(text: str) -> str:
     return "EUR"
 
 
+def _extract_cn_shop_and_item(text: str) -> tuple[str, str]:
+    """Best-effort extraction of shop/platform and item title from Taobao/JD/PDD mobile screenshots."""
+    provider = _extract_first(r"(?:store|platform|merchant|平台|商家|店铺)[:：\s]+([^\n,;]+)", text, default="")
+    if not provider:
+        shop_match = re.search(
+            r"((?:淘宝|天猫|京东|拼多多|苏宁|抖音|小红书)[^\n>]{1,22})",
+            text,
+        )
+        if shop_match:
+            provider = shop_match.group(1).strip().rstrip(">")
+        elif "淘宝" in text:
+            provider = "淘宝"
+        elif "天猫" in text:
+            provider = "天猫"
+        elif "京东" in text:
+            provider = "京东"
+        elif "拼多多" in text:
+            provider = "拼多多"
+
+    item_name = _extract_first(r"(?:item|product|商品)[:：\s]+([^\n,;]+)", text, default="")
+    if not item_name:
+        for line in text.splitlines():
+            clean = line.strip()
+            if not clean or len(clean) < 3:
+                continue
+            if any(
+                skip in clean
+                for skip in (
+                    "已发货",
+                    "确认收货",
+                    "收货地址",
+                    "收货人",
+                    "商品总价",
+                    "价格明细",
+                    "发货时间",
+                    "付款时间",
+                    "创建时间",
+                    "微信交易号",
+                    "订单信息",
+                    "服务保障",
+                    "7天无理由",
+                    "延长收货",
+                    "查看物流",
+                    "客服投诉",
+                    "实付款",
+                )
+            ):
+                continue
+            if re.match(r"^[\d:.\s¥￥€$<>xX+-]+$", clean):
+                continue
+            if provider and clean.rstrip(">") == provider:
+                continue
+            if len(clean) >= 4:
+                item_name = clean[:48]
+                break
+
+    return provider or "Online Store", item_name or "Purchased Item"
+
+
 def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRecord:
-    """Parse an unstructured receipt, ticket, or order confirmation snippet (ZH & EN)."""
+    """Parse an unstructured receipt, ticket, or mobile order screenshot text (ZH & EN)."""
     lowered = text.lower()
     currency = _detect_currency(text)
     event_date = _extract_first(r"(\d{4}-\d{2}-\d{2})", text, default="2026-12-28")
     amount_str = _extract_first(
-        r"(?:paid|price|amount|total|运费|实付|票价|金额|餐费)[^\d]{0,10}(\d+(?:\.\d{1,2})?)",
+        r"(?:实付款?|paid|price|amount|total|运费|票价|金额|餐费)[^\d]{0,10}(\d+(?:\.\d{1,2})?)",
         text,
         default="",
     )
@@ -57,12 +117,13 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
     paid_amount = float(amount_str) if amount_str else 0.0
 
     vid = voucher_id or _extract_first(
-        r"(?:order|pnr|ref|booking|waybill|订单号?|运单号?)[:：\s#-]+([A-Z0-9-]{4,24})", text
+        r"(?:order|pnr|ref|booking|waybill|订单号?|订单编号|订单信息|运单号?)[:：\s#\n-]+([A-Z0-9-]{6,24})",
+        text,
     )
     if not vid:
-        vid = "VOUCHER-TXT-001"
+        vid = _extract_first(r"\b(\d{15,22})\b", text, default="VOUCHER-TXT-001")
 
-    # China Express / Courier (顺丰/中通/圆通/韵达/EMS/京东物流)
+    # China Express / Courier (avoid false-matching Taobao's "查看物流" / "物流签收")
     if any(k in lowered for k in ("顺丰", "京东物流", "中通", "圆通", "申通", "韵达", "ems", "快递", "运单")):
         provider = _extract_first(r"(?:快递|承运商|公司|courier)[:：\s]+([^\n,;]+)", text, default="")
         if not provider:
@@ -94,7 +155,7 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
             },
         )
 
-    # China Food Delivery (美团/饿了么)
+    # China Food Delivery
     if any(k in lowered for k in ("美团", "饿了么", "外卖", "准时宝", "慢必赔")):
         provider = "饿了么" if "饿了么" in lowered else "美团外卖"
         item_name = _extract_first(r"(?:商家|餐品|商品|item)[:：\s]+([^\n,;]+)", text, default="外卖订单")
@@ -114,7 +175,7 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
             },
         )
 
-    # Commuter pass (Navigo / IDFM)
+    # Commuter pass
     if any(k in lowered for k in ("navigo", "idfm", "commuter pass", "月票")):
         line = _extract_first(r"(?:line|ligne|线路)[:：\s]+([^\n,;]+)", text, default="RER B")
         months = int(_extract_first(r"(\d+)\s*(?:months?|个月)", text, default="4") or 4)
@@ -129,7 +190,7 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
             metadata={"line": line, "months_below_punctuality": months},
         )
 
-    # Subscription Guard (free trial / accidental renewal)
+    # Subscription Guard
     if any(k in lowered for k in ("subscription", "free trial", "auto-renew", "自动续费", "免费试用", "订阅", "免密扣款")):
         provider = _extract_first(r"(?:service|provider|platform|app|服务商|平台)[:：\s]+([^\n,;]+)", text, default="SaaS / 会员服务")
         item_name = _extract_first(r"(?:plan|item|subscription|套餐|会员)[:：\s]+([^\n,;]+)", text, default="连续包年会员")
@@ -208,7 +269,7 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
             },
         )
 
-    # Rail (12306 + SNCF + Eurostar + DB)
+    # Rail
     if any(k in lowered for k in ("12306", "sncf", "tgv", "eurostar", "deutsche bahn", "train", "rail", "ter", "高铁", "动车", "火车")):
         provider = _extract_first(r"(?:operator|carrier|铁路)[:：\s]+([^\n,;]+)", text, default="")
         if not provider:
@@ -289,16 +350,25 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
             },
         )
 
-    # Default: e-commerce price protection
-    provider = _extract_first(r"(?:store|platform|merchant|平台|商家)[:：\s]+([^\n,;]+)", text, default="Online Store")
-    item_name = _extract_first(r"(?:item|product|商品)[:：\s]+([^\n,;]+)", text, default="Purchased Item")
+    # Default: e-commerce (price protection OR 7-day no-reason return)
+    provider, item_name = _extract_cn_shop_and_item(text)
     curr_price_str = _extract_first(
         r"(?:current|now|现价|降价至)[^\d]{0,10}(\d+(?:\.\d{1,2})?)",
         text,
         default="",
     )
     window_days = int(_extract_first(r"(?:window|保价期?)[^\d]{0,6}(\d+)", text, default="7") or 7)
-    metadata: Dict[str, Any] = {"protection_window_days": window_days}
+    has_7d_return = any(k in lowered for k in ("7天无理由", "七天无理由", "7日无理由", "无理由退货"))
+    order_id = _extract_first(r"(?:订单信息|订单编号|订单号)[:：\s\n]*([A-Z0-9-]{8,24})", text) or _extract_first(
+        r"\b(\d{15,22})\b", text
+    )
+
+    metadata: Dict[str, Any] = {
+        "protection_window_days": window_days,
+        "no_reason_return_7d": has_7d_return,
+    }
+    if order_id:
+        metadata["order_id"] = order_id
     if curr_price_str:
         metadata["current_price"] = float(curr_price_str)
 
@@ -335,6 +405,7 @@ def records_from_dicts(raw_items: List[Dict[str, Any]]) -> List[VoucherRecord]:
 def _load_single_file(
     file_path: Path,
     pdf_extractor: Optional[Callable[[Path], str]] = None,
+    ocr_fn: Optional[Callable[[bytes], str]] = None,
 ) -> List[VoucherRecord]:
     suffix = file_path.suffix.lower()
     if suffix == ".json":
@@ -347,10 +418,18 @@ def _load_single_file(
         return records_from_dicts(payload)
 
     if suffix == ".pdf":
-        extractor = pdf_extractor or extract_text_from_pdf
-        extracted_text = extractor(file_path)
+        if pdf_extractor is not None:
+            extracted_text = pdf_extractor(file_path)
+        else:
+            extracted_text = extract_text_from_pdf(file_path, ocr_fn=ocr_fn)
         if not extracted_text.strip():
             raise ValueError(f"No extractable text found in PDF: {file_path}")
+        return [parse_voucher_text(extracted_text, voucher_id=file_path.stem.upper())]
+
+    if suffix in IMAGE_EXTENSIONS:
+        extracted_text = extract_text_from_image_file(file_path, ocr_fn=ocr_fn)
+        if not extracted_text.strip():
+            raise ValueError(f"No text recognized in image: {file_path}")
         return [parse_voucher_text(extracted_text, voucher_id=file_path.stem.upper())]
 
     content = file_path.read_text(encoding="utf-8")
@@ -362,9 +441,10 @@ def scan_voucher_directory(
     *,
     recursive: bool = True,
     pdf_extractor: Optional[Callable[[Path], str]] = None,
+    ocr_fn: Optional[Callable[[bytes], str]] = None,
     skip_errors: bool = True,
 ) -> DirectoryScanResult:
-    """Batch-scan a local folder for .json, .txt, .md, and .pdf vouchers."""
+    """Batch-scan a local folder for .json, .txt, .md, .pdf, and image (.jpg/.png/.webp) vouchers."""
     root = Path(directory)
     if not root.is_dir():
         raise NotADirectoryError(f"Not a directory: {root}")
@@ -377,7 +457,7 @@ def scan_voucher_directory(
     scan_result = DirectoryScanResult(directory=str(root))
     for file_path in candidates:
         try:
-            loaded = _load_single_file(file_path, pdf_extractor=pdf_extractor)
+            loaded = _load_single_file(file_path, pdf_extractor=pdf_extractor, ocr_fn=ocr_fn)
             scan_result.records.extend(loaded)
             scan_result.files_scanned.append(str(file_path))
         except Exception as exc:
@@ -393,12 +473,14 @@ def load_vouchers_from_directory(
     *,
     recursive: bool = True,
     pdf_extractor: Optional[Callable[[Path], str]] = None,
+    ocr_fn: Optional[Callable[[bytes], str]] = None,
     skip_errors: bool = True,
 ) -> List[VoucherRecord]:
     return scan_voucher_directory(
         directory,
         recursive=recursive,
         pdf_extractor=pdf_extractor,
+        ocr_fn=ocr_fn,
         skip_errors=skip_errors,
     ).records
 
@@ -408,6 +490,7 @@ def load_vouchers_from_path(
     *,
     recursive: bool = True,
     pdf_extractor: Optional[Callable[[Path], str]] = None,
+    ocr_fn: Optional[Callable[[bytes], str]] = None,
     skip_errors: bool = False,
 ) -> List[VoucherRecord]:
     target = Path(path)
@@ -416,9 +499,10 @@ def load_vouchers_from_path(
             target,
             recursive=recursive,
             pdf_extractor=pdf_extractor,
+            ocr_fn=ocr_fn,
             skip_errors=skip_errors,
         )
-    return _load_single_file(target, pdf_extractor=pdf_extractor)
+    return _load_single_file(target, pdf_extractor=pdf_extractor, ocr_fn=ocr_fn)
 
 
 def load_cn_demo_vouchers() -> List[VoucherRecord]:

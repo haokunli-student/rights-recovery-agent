@@ -1,4 +1,4 @@
-"""Pure-Python helpers for the local UIs (upload parsing & ZIP/PDF/HTML export with PDF attachment merging)."""
+"""Pure-Python helpers for the local UIs (upload parsing for PDF/JPG/PNG/TXT/JSON & ZIP/PDF/HTML export)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from .evidence_pdf import (
     merge_evidence_binder_pdf,
 )
 from .models import AgentRunResult, VoucherRecord
+from .ocr_adapter import IMAGE_EXTENSIONS, extract_text_from_image_bytes
 from .parser import SUPPORTED_EXTENSIONS, parse_voucher_text, records_from_dicts
 from .pdf_adapter import extract_text_from_pdf
 
@@ -24,8 +25,9 @@ def parse_uploaded_file_bytes(
     data: bytes,
     *,
     pdf_extractor: Optional[Callable[[Path], str]] = None,
+    ocr_fn: Optional[Callable[[bytes], str]] = None,
 ) -> List[VoucherRecord]:
-    """Parse an uploaded file's raw bytes (.json, .txt, .md, or .pdf) into VoucherRecords."""
+    """Parse an uploaded file's raw bytes (.json, .txt, .md, .pdf, .jpg, .jpeg, .png, .webp)."""
     path = Path(filename)
     suffix = path.suffix.lower()
     if suffix not in SUPPORTED_EXTENSIONS:
@@ -42,16 +44,24 @@ def parse_uploaded_file_bytes(
         return records_from_dicts(payload)
 
     if suffix == ".pdf":
-        extractor = pdf_extractor or extract_text_from_pdf
         with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
             tmp.write(data)
             tmp_path = Path(tmp.name)
         try:
-            extracted_text = extractor(tmp_path)
+            if pdf_extractor is not None:
+                extracted_text = pdf_extractor(tmp_path)
+            else:
+                extracted_text = extract_text_from_pdf(tmp_path, ocr_fn=ocr_fn)
         finally:
             tmp_path.unlink(missing_ok=True)
         if not extracted_text.strip():
             raise ValueError(f"No extractable text found in PDF: {filename}")
+        return [parse_voucher_text(extracted_text, voucher_id=path.stem.upper())]
+
+    if suffix in IMAGE_EXTENSIONS:
+        extracted_text = extract_text_from_image_bytes(data, ocr_fn=ocr_fn)
+        if not extracted_text.strip():
+            raise ValueError(f"No text recognized in image: {filename}")
         return [parse_voucher_text(extracted_text, voucher_id=path.stem.upper())]
 
     text = data.decode("utf-8", errors="replace")
@@ -66,11 +76,7 @@ def build_claims_zip_bytes(
     attachment_pdfs_by_voucher: Optional[Dict[str, Sequence[bytes]]] = None,
     pdf_merger: Optional[Callable[[bytes, Sequence[bytes]], bytes]] = None,
 ) -> bytes:
-    """Package summary.md, reminders.ics, state.json, claims/*.md, and PDF/HTML evidence binders into a ZIP.
-
-    When `attachment_pdfs_by_voucher` provides original PDF bytes for a voucher_id, the generated
-    `claims/<voucher_id>_binder.pdf` automatically appends those original PDFs behind the claim letter.
-    """
+    """Package summary.md, reminders.ics, state.json, claims/*.md, and PDF/HTML evidence binders into a ZIP."""
     record_map = {r.voucher_id: r for r in result.records}
     assess_map = {a.voucher_id: a for a in result.assessments}
     attachments_map = attachment_pdfs_by_voucher or {}
@@ -102,7 +108,6 @@ def build_claims_zip_bytes(
                         try:
                             pdf_bytes = merger(pdf_bytes, raw_attachments)
                         except RuntimeError:
-                            # Graceful fallback to cover-only PDF if optional pypdf is unavailable
                             pass
                     zf.writestr(f"claims/{packet.voucher_id}_binder.pdf", pdf_bytes)
     return buf.getvalue()

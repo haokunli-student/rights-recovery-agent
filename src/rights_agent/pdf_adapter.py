@@ -1,9 +1,11 @@
-"""Optional PDF text extraction adapter compatible with pypdf."""
+"""Optional PDF text extraction adapter compatible with pypdf, with automatic OCR fallback for image-only PDFs."""
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, List, Optional
+
+from .ocr_adapter import OcrDependencyError, extract_text_from_image_bytes
 
 
 class PdfDependencyError(RuntimeError):
@@ -13,15 +15,13 @@ class PdfDependencyError(RuntimeError):
 def extract_text_from_pdf(
     pdf_path: str | Path,
     reader_cls: Optional[Any] = None,
+    *,
+    ocr_fn: Optional[Callable[[bytes], str]] = None,
 ) -> str:
     """Extract plain text from a PDF invoice, receipt, or itinerary using pypdf.
 
-    Args:
-        pdf_path: Path to the local PDF file.
-        reader_cls: Optional PdfReader-compatible class (primarily for testing or custom adapters).
-
-    Returns:
-        Concatenated text across all non-empty pages.
+    If the PDF has no embedded text layer (e.g. a phone screenshot saved as PDF),
+    automatically extracts embedded page images and runs local offline OCR.
     """
     path = Path(pdf_path)
     if not path.is_file():
@@ -39,10 +39,37 @@ def extract_text_from_pdf(
 
     reader = reader_cls(str(path))
     pages = getattr(reader, "pages", [])
-    chunks = []
+    chunks: List[str] = []
     for page in pages:
         extracted = page.extract_text() or ""
         cleaned = extracted.strip()
         if cleaned:
             chunks.append(cleaned)
-    return "\n\n".join(chunks)
+
+    if chunks:
+        return "\n\n".join(chunks)
+
+    # Fallback: image-only / scanned PDF -> extract embedded images and run local OCR
+    embedded_images: List[bytes] = []
+    for page in pages:
+        page_images = getattr(page, "images", None)
+        if not page_images:
+            continue
+        for img_obj in page_images:
+            data = getattr(img_obj, "data", None)
+            if isinstance(data, (bytes, bytearray)) and data:
+                embedded_images.append(bytes(data))
+
+    if embedded_images:
+        ocr_chunks: List[str] = []
+        for img_bytes in embedded_images:
+            text = extract_text_from_image_bytes(img_bytes, ocr_fn=ocr_fn)
+            if text:
+                ocr_chunks.append(text)
+        if ocr_chunks:
+            return "\n\n".join(ocr_chunks)
+
+    raise OcrDependencyError(
+        "该 PDF 为纯图片/截图扫描件（无内嵌文字层），未能提取到文字。"
+        "请安装本地 OCR 引擎 `pip install -e \".[pdf,ocr]\"`，或直接上传 JPG/PNG 原图。"
+    )
