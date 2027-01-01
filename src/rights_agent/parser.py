@@ -454,6 +454,12 @@ def records_from_dicts(raw_items: List[Dict[str, Any]]) -> List[VoucherRecord]:
             paid = float(item["paid_amount"])
         except (TypeError, ValueError) as exc:
             raise ValueError(f"vouchers[{idx}].paid_amount must be a number") from exc
+        import math as _math
+        if not _math.isfinite(paid):
+            raise ValueError(f"vouchers[{idx}].paid_amount must be finite")
+        for _f in ("voucher_id", "category", "provider", "item_name", "event_date"):
+            if item[_f] is None or str(item[_f]).strip() == "":
+                raise ValueError(f"vouchers[{idx}].{_f} must be a non-empty string")
         metadata = item.get("metadata", {})
         if not isinstance(metadata, dict):
             raise ValueError(f"vouchers[{idx}].metadata must be an object")

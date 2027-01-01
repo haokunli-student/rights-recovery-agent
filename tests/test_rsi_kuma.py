@@ -112,3 +112,23 @@ def test_export_zip_redacts_pii_everywhere() -> None:
             content = z.read(name).decode("utf-8", "ignore")
             assert "13800138000" not in content, name
             assert "110101199001011234" not in content, name
+
+
+def test_redact_spaced_phone_and_email_after_chinese() -> None:
+    from rights_agent.privacy import redact_pii
+    assert "138 0013 8000" not in redact_pii("手机138 0013 8000").redacted_text
+    assert "138-0013-8000" not in redact_pii("手机138-0013-8000").redacted_text
+    assert "a@b.com" not in redact_pii("邮箱a@b.com").redacted_text
+    # order numbers stay readable (claim identifiers)
+    assert "5127488355175029838" in redact_pii("订单号5127488355175029838").redacted_text
+
+
+def test_records_from_dicts_rejects_nan_and_empty_fields() -> None:
+    import pytest
+    from rights_agent.parser import records_from_dicts
+    base = {"voucher_id": "A", "category": "cn_auto_renewal", "provider": "p",
+            "item_name": "i", "paid_amount": 100, "event_date": "2026-12-20"}
+    with pytest.raises(ValueError):
+        records_from_dicts([{**base, "paid_amount": float("nan")}])
+    with pytest.raises(ValueError):
+        records_from_dicts([{**base, "category": None}])
