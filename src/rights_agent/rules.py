@@ -6,6 +6,7 @@ import math
 from datetime import date, timedelta
 from typing import Optional
 
+from .cn_scenarios import SCENARIOS as _CN_SCENARIOS, evaluate_cn_scenario
 from .models import EligibilityAssessment, VoucherRecord
 
 _CN_AIRLINE_HINTS = (
@@ -1339,9 +1340,11 @@ def evaluate_voucher(record: VoucherRecord, as_of: Optional[date] = None) -> Eli
         event_dt = _parse_iso_date(str(record.event_date))
     except Exception:
         return _invalid(record, "INVALID_DATE", "event_date must be ISO YYYY-MM-DD.")
-    if event_dt > ref_date and record.category.lower() in ("ecommerce", "warranty", "subscription", "cn_express", "cn_delivery"):
+    if event_dt > ref_date and (record.category.lower() in ("ecommerce", "warranty", "subscription", "cn_express", "cn_delivery") or record.category.lower() in _CN_SCENARIOS):
         return _invalid(record, "FUTURE_EVENT", "event_date is in the future for a purchase/shipment category.")
     cat = record.category.lower()
+    if cat in _CN_SCENARIOS:
+        return evaluate_cn_scenario(record, ref_date)
     if cat == "flight":
         return evaluate_eu261(record, ref_date)
     if cat == "rail":

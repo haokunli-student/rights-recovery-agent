@@ -26,6 +26,7 @@ from .ocr_adapter import (
     extract_text_from_image_file,
     has_local_ocr_support,
 )
+from .cn_scenarios import load_cn_extended_demo_vouchers
 from .orchestrator import RightsRecoveryAgent
 from .parser import (
     DirectoryScanResult,
@@ -75,6 +76,7 @@ __all__ = [
     "has_local_ocr_support",
     "has_reportlab_cjk_support",
     "load_cn_demo_vouchers",
+    "load_cn_extended_demo_vouchers",
     "load_demo_vouchers",
     "load_extended_demo_vouchers",
     "load_vouchers_from_directory",

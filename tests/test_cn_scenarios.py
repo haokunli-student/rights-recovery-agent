@@ -1,0 +1,44 @@
+from datetime import date
+
+from rights_agent.cn_laws import get_cn_legal_citations
+from rights_agent.cn_scenarios import SCENARIOS, load_cn_extended_demo_vouchers
+from rights_agent.claims import build_claim_packet
+from rights_agent.models import VoucherRecord
+from rights_agent.rules import evaluate_voucher
+
+AS_OF = date(2027, 1, 1)
+
+
+def test_all_16_demo_scenarios_eligible():
+    records = load_cn_extended_demo_vouchers()
+    assert len(records) == 16 == len(SCENARIOS)
+    for r in records:
+        a = evaluate_voucher(r, AS_OF)
+        assert a.eligible, (r.voucher_id, a.rule_code)
+        assert a.estimated_recovery > 0
+        assert get_cn_legal_citations(a.rule_code)
+
+
+def test_livestream_treble_and_training_ratio():
+    recs = {r.voucher_id: r for r in load_cn_extended_demo_vouchers()}
+    assert evaluate_voucher(recs["CN-LIVE-05"], AS_OF).estimated_recovery == 899.0 * 3
+    assert evaluate_voucher(recs["CN-TRAIN-02"], AS_OF).estimated_recovery == 6000.0
+
+
+def test_no_trigger_and_expired_and_future():
+    base = dict(voucher_id="X", category="cn_prepaid_card", provider="健身房",
+                item_name="年卡", currency="CNY", paid_amount=1000.0,
+                event_date="2026-12-20", metadata={})
+    assert not evaluate_voucher(VoucherRecord(**base), AS_OF).eligible
+    old = {**base, "event_date": "2020-01-01", "metadata": {"business_closed": True}}
+    a = evaluate_voucher(VoucherRecord(**old), AS_OF)
+    assert not a.eligible and a.rule_code.endswith("_EXPIRED")
+    fut = {**base, "event_date": "2027-06-01", "metadata": {"business_closed": True}}
+    assert evaluate_voucher(VoucherRecord(**fut), AS_OF).rule_code == "FUTURE_EVENT"
+
+
+def test_claim_packet_zh_approval_gated():
+    r = load_cn_extended_demo_vouchers()[4]  # livestream
+    packet = build_claim_packet(r, evaluate_voucher(r, AS_OF))
+    assert packet.approval_required and not packet.approved
+    assert "第五十五条" in packet.body_markdown
