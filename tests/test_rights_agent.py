@@ -1,4 +1,4 @@
-"""Unit tests for the Personal Rights Recovery Agent (v0.5.0)."""
+"""Unit tests for the Personal Rights Recovery Agent (v0.6.0 — China Mainland + International)."""
 
 import builtins
 import io
@@ -20,6 +20,7 @@ from rights_agent import (
     VoucherRecord,
     build_evidence_binder_pdf,
     extract_text_from_pdf,
+    load_cn_demo_vouchers,
     load_extended_demo_vouchers,
     load_vouchers_from_path,
     scan_voucher_directory,
@@ -140,6 +141,56 @@ def test_end_to_end_demo_pipeline_and_guardrails() -> None:
         "schedule_reminders",
         "summarize",
     ]
+
+
+def test_china_mainland_demo_rules_and_escalations(tmp_path: Path) -> None:
+    as_of = date(2027, 1, 1)
+    agent = RightsRecoveryAgent(as_of=as_of, language="auto")
+    result = agent.run(load_cn_demo_vouchers())
+
+    assert len(result.records) == 6
+    assert len(result.claim_packets) == 6
+    # JD(300) + MU(200) + 12306(110.6) + SF(23) + Sanbao(699) + WPS(198) = 1530.6 CNY
+    assert result.total_recoverable_by_currency == {"CNY": 1530.6}
+    assert all(p.language == "zh" for p in result.claim_packets)
+
+    # Check Sanbao 15-day exchange rule triggered
+    assess_by_id = {a.voucher_id: a for a in result.assessments}
+    assert assess_by_id["CN-SANBAO-05"].rule_code == "CN_SANBAO_15D_EXCHANGE"
+    assert assess_by_id["CN-12306-03"].rule_code == "CN_RAIL_FREE_REFUND"
+    assert assess_by_id["CN-SF-04"].rule_code == "CN_EXPRESS_DELAY_ELIGIBLE"
+
+    # Check escalation routing: SF -> 12305, MU -> 12326, JD -> 12315
+    tracker = ClaimTracker(tmp_path / "cn_tracker.db")
+    for pkt in result.claim_packets:
+        tracker.upsert_from_packet(pkt, assess_by_id[pkt.voucher_id], today=as_of)
+
+    tracker.update_status("CN-SF-04", "rejected", today=as_of)
+    tracker.update_status("CN-CAAC-02", "rejected", today=as_of)
+    tracker.update_status("CN-JD-PP-01", "rejected", today=as_of)
+
+    esc_by_id = {e.voucher_id: e for e in tracker.generate_escalations(as_of=as_of)}
+    assert "12305" in esc_by_id["CN-SF-04"].authority
+    assert "12326" in esc_by_id["CN-CAAC-02"].authority
+    assert "12315" in esc_by_id["CN-JD-PP-01"].authority
+
+
+def test_china_delivery_and_express_text_parsers() -> None:
+    as_of = date(2027, 1, 1)
+
+    sf = parse_voucher_text("快递：顺丰速运\n运单号：SF12345678\n物品：相机\n日期：2026-12-27\n运费：25元\n保价：3000元\n包裹破损")
+    assert sf.category == "cn_express"
+    res_sf = evaluate_voucher(sf, as_of=as_of)
+    assert res_sf.eligible is True
+    assert res_sf.rule_code == "CN_EXPRESS_LOSS_DAMAGE_ELIGIBLE"
+    assert res_sf.estimated_recovery == 3000.0
+
+    meituan = parse_voucher_text("美团外卖 订单号：MT88120\n日期：2026-12-30\n餐费：48元\n餐品吃出异物")
+    assert meituan.category == "cn_delivery"
+    res_mt = evaluate_voucher(meituan, as_of=as_of)
+    assert res_mt.eligible is True
+    assert res_mt.rule_code == "CN_DELIVERY_FOOD_SAFETY"
+    assert res_mt.estimated_recovery == 1000.0
 
 
 def test_bilingual_language_detection_and_explicit_override() -> None:
@@ -279,7 +330,6 @@ def test_credit_card_extended_warranty_rules_and_parser() -> None:
 def test_global_transport_subscription_and_card_perks_rules() -> None:
     as_of = date(2027, 1, 1)
 
-    # 1) UK261 flight
     uk = VoucherRecord(
         voucher_id="UK-1",
         category="flight",
@@ -294,7 +344,6 @@ def test_global_transport_subscription_and_card_perks_rules() -> None:
     assert res_uk.eligible is True and res_uk.rule_code == "UK261_ELIGIBLE"
     assert res_uk.currency == "GBP" and res_uk.estimated_recovery == 520.0
 
-    # 2) US DOT domestic significant delay refund
     us = VoucherRecord(
         voucher_id="US-1",
         category="flight",
@@ -309,7 +358,6 @@ def test_global_transport_subscription_and_card_perks_rules() -> None:
     assert res_us.eligible is True and res_us.rule_code == "USDOT_REFUND_ELIGIBLE"
     assert res_us.estimated_recovery == 420.0
 
-    # 3) CAAC China domestic 5h carrier delay
     cn = VoucherRecord(
         voucher_id="CN-1",
         category="flight",
@@ -324,7 +372,6 @@ def test_global_transport_subscription_and_card_perks_rules() -> None:
     assert res_cn.eligible is True and res_cn.rule_code == "CAAC_ELIGIBLE"
     assert res_cn.estimated_recovery == 200.0
 
-    # 4) Eurostar & Deutsche Bahn rail
     eurostar = VoucherRecord(
         voucher_id="ES-1",
         category="rail",
@@ -337,7 +384,6 @@ def test_global_transport_subscription_and_card_perks_rules() -> None:
     )
     assert evaluate_voucher(eurostar, as_of=as_of).estimated_recovery == 70.0
 
-    # 5) Navigo commuter pass punctuality refund
     navigo = VoucherRecord(
         voucher_id="NAV-1",
         category="commuter_pass",
@@ -351,7 +397,6 @@ def test_global_transport_subscription_and_card_perks_rules() -> None:
     res_nav = evaluate_voucher(navigo, as_of=as_of)
     assert res_nav.eligible is True and res_nav.estimated_recovery == 86.4
 
-    # 6) Subscription Guard: trial alert + accidental renewal refund
     sub_charged = VoucherRecord(
         voucher_id="SUB-1",
         category="subscription",
@@ -366,7 +411,6 @@ def test_global_transport_subscription_and_card_perks_rules() -> None:
     assert res_sub.eligible is True and res_sub.rule_code == "SUB_RENEWAL_REFUND_ELIGIBLE"
     assert res_sub.estimated_recovery == 258.0
 
-    # 7) Credit card perks: baggage delay, 90-day purchase protection, rental CDW
     bag = VoucherRecord(
         voucher_id="PERK-1",
         category="credit_card_perk",
@@ -417,11 +461,9 @@ def test_sqlite_tracker_overdue_escalation_and_pdf_binder(tmp_path: Path) -> Non
     for pkt in result.claim_packets:
         tracker.upsert_from_packet(pkt, assess_map[pkt.voucher_id], today=date(2027, 1, 1))
 
-    # Mark Air France sent on 2027-01-01 and JD.com rejected
     tracker.update_status("FLT-EU261-01", "sent", today=date(2027, 1, 1))
     tracker.update_status("SHOP-PP-03", "rejected", today=date(2027, 1, 2), notes="Customer service refused")
 
-    # 20 days later, both should trigger escalations (MTV for Air France, 12315 for JD.com)
     escalations = tracker.generate_escalations(as_of=date(2027, 1, 21), overdue_days=14)
     esc_by_id = {e.voucher_id: e for e in escalations}
     assert "FLT-EU261-01" in esc_by_id
@@ -430,7 +472,6 @@ def test_sqlite_tracker_overdue_escalation_and_pdf_binder(tmp_path: Path) -> Non
     assert "12315" in esc_by_id["SHOP-PP-03"].authority
     assert esc_by_id["SHOP-PP-03"].language == "zh"
 
-    # Generate pure-Python PDF evidence binder
     af_pkt = next(p for p in result.claim_packets if p.voucher_id == "FLT-EU261-01")
     pdf_bytes = build_evidence_binder_pdf(
         record_map["FLT-EU261-01"],
@@ -443,14 +484,12 @@ def test_sqlite_tracker_overdue_escalation_and_pdf_binder(tmp_path: Path) -> Non
 
 
 def test_multimodal_imap_and_live_verification_adapters() -> None:
-    # 1) Multimodal OCR adapter
     ocr = MultimodalVoucherAdapter(
         vision_ocr_fn=lambda _b, _f: "Airline: Air France\nFlight AF1532 on 2026-12-20\nPaid: EUR 200\nDelayed 195 min, distance 1800 km"
     )
     rec = ocr.parse_media_bytes(b"\x89PNG-fake", "boarding_pass.png")
     assert rec.category == "flight" and rec.metadata["delay_minutes"] == 195
 
-    # 2) Read-only IMAP scanner (mocked IMAP4_SSL)
     raw_email = (
         b"Subject: SNCF E-Ticket TGV 6611\r\n"
         b"Content-Type: text/plain; charset=utf-8\r\n\r\n"
@@ -490,7 +529,6 @@ def test_multimodal_imap_and_live_verification_adapters() -> None:
     assert holder[0].readonly_flag is True
     assert scanned[0].category == "rail" and scanned[0].paid_amount == 90.0
 
-    # 3) LiveVerificationService enriches delay_minutes & current_price inside RightsRecoveryAgent
     unverified_flight = VoucherRecord(
         voucher_id="LIVE-FLT",
         category="flight",

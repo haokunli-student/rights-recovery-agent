@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 @dataclass
 class VoucherRecord:
     voucher_id: str
-    category: str  # flight | rail | commuter_pass | ecommerce | warranty | credit_card_warranty | subscription | credit_card_perk
+    category: str  # flight | rail | commuter_pass | ecommerce | warranty | credit_card_warranty | subscription | credit_card_perk | cn_express | cn_delivery
     provider: str
     item_name: str
     currency: str

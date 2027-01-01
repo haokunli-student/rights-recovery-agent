@@ -1,47 +1,33 @@
-# rights-recovery-agent (v0.5.0)
+# 个人隐形权益追回助手 · rights-recovery-agent (v0.6.0)
 
-Local-first **Personal Rights Recovery Agent** — turns forgotten receipts, flight/rail tickets, PDF invoices, subscriptions, and credit card statements into **recoverable money, bilingual (ZH/EN) approval-gated claim packets, standalone PDF evidence binders, `.ics` deadline reminders, and regulatory escalations**.
+**本地优先、默认适配中国境内（可一键切换国外/国际）**的个人消费权益 Agent —— 自动把平时忘掉的电子发票、12306 车票、机票、顺丰快递单、网购订单和自动续费账单，转化为**可追回金额、人工审批制客服话术/索赔函、PDF 证据合订本、`.ics` 截止日历提醒与超期监管升级投诉函**。
 
-## Supported Rights & Rule Engines
+## 🇨🇳 中国境内默认规则（+ 🌍 一键切换国外）
 
-| Domain | Rules Implemented |
-|---|---|
-| **Flights** | **EU261** (€250–€600), **UK261** (£220–£520), **US DOT** automatic cash refund (3h domestic / 6h intl), **CAAC** China domestic delay compensation |
-| **Rail & Commuter** | **SNCF Garantie G30** (25%–75%), **Eurostar**, **Deutsche Bahn (DB)**, **EU 2021/782**, **Navigo / IDFM** commuter pass punctuality refund |
-| **Shopping & Subscriptions** | **E-Commerce Price Protection (保价)**, **Subscription Guard** (free-trial cancel alert + accidental renewal refund) |
-| **Warranties & Card Perks** | **Statutory / Brand Warranty**, **Credit Card Extended Warranty** (with payout cap), **Baggage Delay Insurance**, **90-Day Purchase Protection**, **Rental Car CDW** |
+| 场景 | 🇨🇳 中国境内（默认） | 🌍 国外 / 国际（侧边栏一键切换） |
+|---|---|---|
+| **航空** | 国内航司延误补偿（CAAC 4-8h 200元 / ≥8h 400元）、航变/取消全额免手续费退票（升级 **12326**） | **EU261** (€250–€600)、**UK261** (£220–£520)、**US DOT** 自动现金退款 |
+| **铁路与通勤** | **12306** 列车停运/晚点 30 日内免手续费全额退票或退还已扣手续费 | **SNCF Garantie G30**、**Eurostar**、**Deutsche Bahn**、**巴黎 Navigo 月票补偿** |
+| **电商与三包** | 京东/淘宝/拼多多保价退差 + **国家三包规定**（7 日故障退货、15 日故障换新、12 个月质保） | 电商保价 + 欧盟 24 个月法定质保与到期前体检提醒 |
+| **快递与外卖** | **顺丰/京东/三通一达/EMS** 超时退运费与保价/丢件破损理赔（升级 **12305**）；**美团/饿了么**超时与《食品安全法》第 148 条维权 | — |
+| **订阅与信用卡** | 微信/支付宝/App Store 自动续费误扣退款（升级 **12315**）、国内高端卡延保/延误险 | 免费试用退订提醒、信用卡自带延保、行李延误险、90 天购物保障、租车 CDW |
 
-## End-to-End Capabilities
-
-1. **Multi-Channel Ingestion (`parser.py`, `pdf_adapter.py`, `adapters.py`)**:
-   - Single-file & recursive **local folder batch scanning** (`.json`, `.txt`, `.md`, `.pdf`).
-   - Optional `pypdf` local PDF extractor + pluggable **`MultimodalVoucherAdapter`** (OCR/Vision hook) + read-only **`ImapVoucherScanner`** + **`LiveVerificationService`** (delay & price enrichment hook).
-2. **Bilingual Approval-Gated Claim Packets & PDF Evidence Binders (`claims.py`, `evidence_pdf.py`)**:
-   - Auto-selects Chinese (`zh`) or English (`en`) templates based on currency/platform (or override via `--lang`).
-   - Zero-dependency pure-Python PDF 1.4 generator (`build_evidence_binder_pdf`) compiles claim letters, evidence checklists, and metadata into downloadable `*_binder.pdf` files.
-3. **SQLite Claim Tracker & 14-Day Overdue Escalation (`tracker.py`)**:
-   - Tracks `draft → sent → follow_up → escalated / resolved / rejected` locally.
-   - Automatically drafts formal escalation complaints (**MTV France**, **EU ECC-Net**, **US DOT**, **12315 China**) for rejected or 14-day overdue claims.
-4. **Local Streamlit Dashboard (`app.py`) & FastMCP Server (`mcp_server.py`)**:
-   - Drag-and-drop upload, local folder scanning, language selector, online claim editor, one-click `.ics` / `.pdf` / `.zip` export, and lifecycle tracker tab.
-
-## Quickstart
+## 快速启动
 
 ```bash
 git pull origin main
 pip install -e ".[dev]"
 
-# Run all 13 pytest suites
+# 运行全部 15 组单元测试（覆盖中国境内 + 国际全规则）
 pytest -q
 
-# Run the 8-scenario Extended Demo with PDF evidence binders and local SQLite tracking
-python -m rights_agent.cli --extended-demo --as-of 2027-01-01 --export-pdf-binders --track-db outputs/claims_tracker.db --out outputs/extended_demo
+# CLI 默认运行中国境内 6 大高频场景（预计追回 CNY 1530.60）
+python -m rights_agent.cli --offline-demo --as-of 2027-01-01 --export-pdf-binders --out outputs/cn_demo
 
-# Launch the upgraded local Streamlit Web UI
+# CLI 切换到国外/国际模式
+python -m rights_agent.cli --region intl --extended-demo --as-of 2027-01-01 --out outputs/intl_demo
+
+# 启动本地 Streamlit 界面（默认中国境内全中文界面，侧边栏可一键切换国外）
 pip install -e ".[ui,pdf]"
 streamlit run app.py
-
-# Launch the MCP Server
-pip install -e ".[all]"
-python -m rights_agent.mcp_server
 ```

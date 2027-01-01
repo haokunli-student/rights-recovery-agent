@@ -1,4 +1,4 @@
-"""Bilingual (ZH / EN) approval-gated claim packets, escalation letters, and executive summaries."""
+"""Bilingual (ZH / EN) approval-gated claim packets, escalation letters (12315/12305/12326/MTV/ECC/DOT), and summaries."""
 
 from __future__ import annotations
 
@@ -24,15 +24,18 @@ _CHINESE_PROVIDER_HINTS = (
     "ctrip",
     "12306",
     "meituan",
+    "eleme",
     "suning",
     "alipay",
     "wechat",
+    "sf express",
     "air china",
     "china eastern",
     "china southern",
     "cmb",
     "icbc",
     "boc",
+    "wps",
 )
 
 
@@ -92,7 +95,7 @@ def _build_zh_packet(
                 f"- **即将扣费日期**：`{assessment.deadline_date}`",
                 f"- **预计扣费金额**：**{assessment.currency} {assessment.estimated_recovery:.2f}**",
                 "",
-                "如不再需要该服务，请立即前往账户订阅管理页面（或 Apple ID / Google Play 订阅页）关闭自动续费，并截图留存取消确认页。",
+                "如不再需要该服务，请立即前往微信支付分 / 支付宝免密支付 / Apple ID 订阅页关闭自动续费，并截图留存取消确认页。",
             ]
         )
         return subject, body
@@ -107,9 +110,9 @@ def _build_zh_packet(
                 f"您好，{record.provider} 客服：",
                 "",
                 f"我的账户在 `{record.event_date}` 被自动续费扣款 **{assessment.currency} {assessment.estimated_recovery:.2f}**"
-                f"（订单/订阅号：`{ref_id}`）。本人并未打算继续订阅，且续费后未实际使用该服务，目前已取消后续自动续费。",
+                f"（订单/订阅号：`{ref_id}`）。本人并未打算继续订阅，且续费后未实际使用该服务，目前已关闭后续免密续费。",
                 "",
-                "请协助在冷静期/退款窗口内原路全额退还本次续费款项，非常感谢！",
+                "请协助原路全额退还本次误扣的续费款项，非常感谢！",
                 "",
                 "---",
                 "### 提交前证据核对清单",
@@ -141,6 +144,78 @@ def _build_zh_packet(
                 evidence_lines,
                 "",
                 "> **人工审批护栏：** `approval_required=True`, `approved=False`。请核对订单号与当前降价截图后再发送给客服。",
+            ]
+        )
+        return subject, body
+
+    if assessment.rule_code.startswith("CN_EXPRESS_"):
+        subject = (
+            f"【快递理赔申请】{record.provider} 运单 {ref_id} "
+            f"（申请赔付 {assessment.currency} {assessment.estimated_recovery:.2f}）"
+        )
+        body = "\n".join(
+            [
+                f"您好，{record.provider} 客服/理赔专员：",
+                "",
+                f"本人于 `{record.event_date}` 寄出/收取的快件（运单号：`{ref_id}`，物品：{record.item_name}）出现异常：",
+                f"- **依据规则**：{assessment.rule_name}",
+                f"- **理赔说明**：{assessment.reasoning}",
+                f"- **申请赔付金额**：**{assessment.currency} {assessment.estimated_recovery:.2f}**",
+                "",
+                "请贵司在 7 日内核实并给出书面理赔方案；如逾期未妥善处理，本人将依法向国家邮政局 12305 申诉平台反映。",
+                "",
+                "---",
+                "### 提交前证据核对清单",
+                evidence_lines,
+                "",
+                "> **人工审批护栏：** `approval_required=True`, `approved=False`。请补全运单号与物流截图后再提交。",
+            ]
+        )
+        return subject, body
+
+    if assessment.rule_code.startswith("CN_RAIL_"):
+        subject = (
+            f"【12306 晚点/停运免手续费退票申请】{record.item_name}（订单 {ref_id}）"
+        )
+        body = "\n".join(
+            [
+                "您好，中国铁路 12306 客服：",
+                "",
+                f"本人购买的 `{record.event_date}` **{record.item_name}**（订单号：`{ref_id}`）因列车晚点/停运导致行程受阻。",
+                f"依据《铁路旅客运输规程》，特申请免手续费全额退票/退还已扣手续费，涉及金额 **{assessment.currency} {assessment.estimated_recovery:.2f}**。",
+                "",
+                f"- **核验说明**：{assessment.reasoning}",
+                "",
+                "请协助在 12306 渠道或车站退票窗口办理，谢谢！",
+                "",
+                "---",
+                "### 提交前证据核对清单",
+                evidence_lines,
+                "",
+                "> **人工审批护栏：** `approval_required=True`, `approved=False`。请核对车次与订单号后再提交。",
+            ]
+        )
+        return subject, body
+
+    if assessment.rule_code.startswith("CN_SANBAO_"):
+        subject = (
+            f"【国家三包售后维权】{record.provider} - {record.item_name}（订单 {ref_id}）"
+        )
+        body = "\n".join(
+            [
+                f"您好，{record.provider} 售后客服：",
+                "",
+                f"本人于 `{record.event_date}` 在贵店购买了 **{record.item_name}**（订单号：`{ref_id}`，金额 **{record.currency} {record.paid_amount:.2f}**）。",
+                f"该商品目前出现性能故障，依据 **{assessment.rule_name}**，特申请依法办理免费退货/换新处理：",
+                f"- **事实与依据**：{assessment.reasoning}",
+                "",
+                "烦请尽快安排上门取件或官方检测换新，感谢配合！",
+                "",
+                "---",
+                "### 提交前证据核对清单",
+                evidence_lines,
+                "",
+                "> **人工审批护栏：** `approval_required=True`, `approved=False`。请附故障视频与订单截图后再发送。",
             ]
         )
         return subject, body
@@ -324,7 +399,8 @@ def build_claim_packet(
 ) -> ClaimPacket:
     """Generate a bilingual (ZH/EN) human-reviewable claim packet (never auto-sent)."""
     ref_id = (
-        record.metadata.get("booking_ref")
+        record.metadata.get("waybill_no")
+        or record.metadata.get("booking_ref")
         or record.metadata.get("order_id")
         or record.metadata.get("serial_number")
         or record.voucher_id
@@ -356,16 +432,28 @@ def build_escalation_letter(
     reason: str = "No response after 14 days",
     language: str = "auto",
 ) -> EscalationLetter:
-    """Generate a formal regulatory/ombudsman escalation draft (MTV France, EU ECC, US DOT, or 12315)."""
+    """Generate a formal regulatory/ombudsman escalation draft (12305, 12326, 12315, MTV, ECC-Net, US DOT)."""
     curr = tracking.currency.upper()
     code = tracking.rule_code.upper()
     prov_low = tracking.provider.lower()
 
-    if curr in ("CNY", "RMB") or code.startswith("CAAC") or any(h in prov_low for h in _CHINESE_PROVIDER_HINTS):
-        authority = "全国 12315 消费者投诉举报平台 / 民航局消费者事务中心"
-        channel = "https://www.12315.cn/ (或 12326 民航服务质量监督)"
+    if code.startswith("CN_EXPRESS") or any(k in prov_low for k in ("顺丰", "sf ", "中通", "圆通", "申通", "韵达", "ems", "京东物流")):
+        authority = "国家邮政局申诉网站（12305 邮政业消费者申诉中心）"
+        channel = "https://sswz.spb.gov.cn/ 或拨打 010-12305"
         lang = "zh" if language == "auto" else language
-    elif "SNCF" in prov_low or "AIR FRANCE" in prov_low or "NAVIGO" in prov_low or "COMMUTER" in code:
+    elif code.startswith("CAAC") or any(k in prov_low for k in ("国航", "东航", "南航", "air china", "china eastern", "china southern")):
+        authority = "中国民航局消费者事务中心（12326）"
+        channel = "https://www.12326.cn/ 或拨打 12326"
+        lang = "zh" if language == "auto" else language
+    elif code.startswith("CN_RAIL") or "12306" in prov_low:
+        authority = "中国铁路 12306 客服投诉 / 国家铁路局履职反馈渠道"
+        channel = "拨打 12306 转人工投诉或通过国家铁路局官网提交"
+        lang = "zh" if language == "auto" else language
+    elif curr in ("CNY", "RMB") or any(h in prov_low for h in _CHINESE_PROVIDER_HINTS) or _CJK_PATTERN.search(tracking.provider):
+        authority = "全国 12315 消费者投诉举报平台（市场监管总局）"
+        channel = "https://www.12315.cn/ 或微信/支付宝搜索“12315”小程序"
+        lang = "zh" if language == "auto" else language
+    elif "sncf" in prov_low or "air france" in prov_low or "navigo" in prov_low or "COMMUTER" in code:
         authority = "Médiateur Tourisme et Voyage (MTV) / Médiateur SNCF"
         channel = "https://www.mtv.travel/ or https://mediation.sncf-voyageurs.com/"
         lang = "en" if language == "auto" else language

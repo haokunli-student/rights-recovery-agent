@@ -1,4 +1,4 @@
-"""Command-line interface for the Personal Rights Recovery Agent."""
+"""Command-line interface for the Personal Rights Recovery Agent (China Mainland + International)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from pathlib import Path
 from .evidence_pdf import build_evidence_binder_pdf
 from .orchestrator import RightsRecoveryAgent
 from .parser import (
+    load_cn_demo_vouchers,
     load_demo_vouchers,
     load_extended_demo_vouchers,
     load_vouchers_from_path,
@@ -21,7 +22,13 @@ from .tracker import ClaimTracker
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="rights-agent",
-        description="Local-first Personal Rights Recovery Agent (EU261/UK261/US-DOT/CAAC, Rail, Navigo, Price Protection, Warranties, Subscriptions, Card Perks).",
+        description="Local-first Personal Rights Recovery Agent (China Mainland default + International).",
+    )
+    parser.add_argument(
+        "--region",
+        choices=["cn", "intl"],
+        default="cn",
+        help="Default region preset: cn (China Mainland, default) or intl (Overseas / EU / US).",
     )
     parser.add_argument(
         "--input",
@@ -41,12 +48,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--offline-demo",
         action="store_true",
-        help="Run with 4 core built-in demo vouchers.",
+        help="Run built-in demo vouchers (China 6 scenarios when --region cn, or EU/Intl 4 scenarios when --region intl).",
     )
     parser.add_argument(
         "--extended-demo",
         action="store_true",
-        help="Run with 8 full demo vouchers covering all rule families (EU261, SNCF, JD, Warranty, Card Warranty, Subscription, Navigo, Baggage Delay).",
+        help="Run 8 full international demo vouchers (EU261, SNCF, JD, Warranty, Card Warranty, Subscription, Navigo, Baggage Delay).",
     )
     parser.add_argument(
         "--as-of",
@@ -85,7 +92,7 @@ def main() -> None:
     if args.extended_demo:
         records = load_extended_demo_vouchers()
     elif args.offline_demo or not args.input:
-        records = load_demo_vouchers()
+        records = load_cn_demo_vouchers() if args.region == "cn" else load_demo_vouchers()
     else:
         target = Path(args.input)
         if target.is_dir():

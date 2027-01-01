@@ -15,6 +15,7 @@ from .models import (
 from .orchestrator import RightsRecoveryAgent
 from .parser import (
     DirectoryScanResult,
+    load_cn_demo_vouchers,
     load_demo_vouchers,
     load_extended_demo_vouchers,
     load_vouchers_from_directory,
@@ -42,6 +43,7 @@ __all__ = [
     "VoucherRecord",
     "build_evidence_binder_pdf",
     "extract_text_from_pdf",
+    "load_cn_demo_vouchers",
     "load_demo_vouchers",
     "load_extended_demo_vouchers",
     "load_vouchers_from_directory",

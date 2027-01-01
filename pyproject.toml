@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rights-recovery-agent"
-version = "0.5.0"
-description = "Local-first personal Rights Recovery Agent: EU261/UK261/US-DOT/CAAC flights, SNCF/Eurostar/DB/EU rail, Navigo commuter pass, price protection, statutory & credit card warranties/perks, subscription guard, SQLite tracker & escalation, pure-Python PDF binders, IMAP/OCR/live-check adapters, Streamlit UI, and MCP server."
+version = "0.6.0"
+description = "Local-first personal Rights Recovery Agent with China Mainland-first UI & rules (JD/Taobao price protection, CAAC flights, 12306 rail, SF/express 12305, Sanbao 3-guarantees, delivery, auto-renewal refunds) plus one-click switch to International (EU261/UK261/US-DOT, SNCF/Eurostar/DB, Navigo, Card Perks)."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

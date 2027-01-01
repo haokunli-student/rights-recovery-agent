@@ -1,4 +1,4 @@
-"""Voucher ingestion, batch directory scanning, and receipt/ticket text parser."""
+"""Voucher ingestion, batch directory scanning, and China + International receipt/ticket parser."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def _detect_currency(text: str) -> str:
         return "GBP"
     if "€" in text or re.search(r"\bEUR\b", text, re.IGNORECASE):
         return "EUR"
-    if "¥" in text or "￥" in text or re.search(r"\b(CNY|RMB)\b", text, re.IGNORECASE):
+    if "¥" in text or "￥" in text or "元" in text or re.search(r"\b(CNY|RMB)\b", text, re.IGNORECASE):
         return "CNY"
     if "$" in text or re.search(r"\bUSD\b", text, re.IGNORECASE):
         return "USD"
@@ -43,12 +43,12 @@ def _detect_currency(text: str) -> str:
 
 
 def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRecord:
-    """Parse an unstructured receipt, ticket, or order confirmation snippet."""
+    """Parse an unstructured receipt, ticket, or order confirmation snippet (ZH & EN)."""
     lowered = text.lower()
     currency = _detect_currency(text)
     event_date = _extract_first(r"(\d{4}-\d{2}-\d{2})", text, default="2026-12-28")
     amount_str = _extract_first(
-        r"(?:paid|price|amount|total|实付|票价|金额)[^\d]{0,10}(\d+(?:\.\d{1,2})?)",
+        r"(?:paid|price|amount|total|运费|实付|票价|金额|餐费)[^\d]{0,10}(\d+(?:\.\d{1,2})?)",
         text,
         default="",
     )
@@ -56,9 +56,63 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
         amount_str = _extract_first(r"[€£¥￥$]\s*(\d+(?:\.\d{1,2})?)", text, default="0")
     paid_amount = float(amount_str) if amount_str else 0.0
 
-    vid = voucher_id or _extract_first(r"(?:order|pnr|ref|booking|订单号?)[:：\s#-]+([A-Z0-9-]{4,20})", text)
+    vid = voucher_id or _extract_first(
+        r"(?:order|pnr|ref|booking|waybill|订单号?|运单号?)[:：\s#-]+([A-Z0-9-]{4,24})", text
+    )
     if not vid:
         vid = "VOUCHER-TXT-001"
+
+    # China Express / Courier (顺丰/中通/圆通/韵达/EMS/京东物流)
+    if any(k in lowered for k in ("顺丰", "京东物流", "中通", "圆通", "申通", "韵达", "ems", "快递", "运单")):
+        provider = _extract_first(r"(?:快递|承运商|公司|courier)[:：\s]+([^\n,;]+)", text, default="")
+        if not provider:
+            for name in ("顺丰速运", "顺丰", "京东物流", "中通", "圆通", "申通", "韵达", "EMS"):
+                if name.lower() in lowered:
+                    provider = name
+                    break
+            provider = provider or "顺丰速运"
+        item_name = _extract_first(r"(?:物品|商品|item)[:：\s]+([^\n,;]+)", text, default="快递包裹")
+        issue_type = "lost" if any(k in lowered for k in ("丢件", "遗失", "丢失")) else (
+            "damaged" if any(k in lowered for k in ("破损", "损坏", "碎了")) else "delay"
+        )
+        overdue_h = float(_extract_first(r"(?:超时|延误)[^\d]{0,8}(\d+(?:\.\d+)?)", text, default="0") or 0)
+        insured = float(_extract_first(r"(?:保价)[^\d]{0,8}(\d+(?:\.\d{1,2})?)", text, default="0") or 0)
+        return VoucherRecord(
+            voucher_id=vid,
+            category="cn_express",
+            provider=provider,
+            item_name=item_name,
+            currency="CNY",
+            paid_amount=paid_amount,
+            event_date=event_date,
+            metadata={
+                "waybill_no": vid,
+                "issue_type": issue_type,
+                "overdue_hours": overdue_h,
+                "insured_value": insured,
+                "shipping_fee": paid_amount,
+            },
+        )
+
+    # China Food Delivery (美团/饿了么)
+    if any(k in lowered for k in ("美团", "饿了么", "外卖", "准时宝", "慢必赔")):
+        provider = "饿了么" if "饿了么" in lowered else "美团外卖"
+        item_name = _extract_first(r"(?:商家|餐品|商品|item)[:：\s]+([^\n,;]+)", text, default="外卖订单")
+        is_safety = any(k in lowered for k in ("异物", "变质", "发霉", "食安", "吃出"))
+        delay_min = int(_extract_first(r"(?:超时|晚点|延误)[^\d]{0,8}(\d+)", text, default="0") or 0)
+        return VoucherRecord(
+            voucher_id=vid,
+            category="cn_delivery",
+            provider=provider,
+            item_name=item_name,
+            currency="CNY",
+            paid_amount=paid_amount,
+            event_date=event_date,
+            metadata={
+                "issue_type": "food_safety" if is_safety else "overtime",
+                "delay_minutes": delay_min,
+            },
+        )
 
     # Commuter pass (Navigo / IDFM)
     if any(k in lowered for k in ("navigo", "idfm", "commuter pass", "月票")):
@@ -76,10 +130,10 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
         )
 
     # Subscription Guard (free trial / accidental renewal)
-    if any(k in lowered for k in ("subscription", "free trial", "auto-renew", "自动续费", "免费试用", "订阅")):
-        provider = _extract_first(r"(?:service|provider|platform|app|服务商|平台)[:：\s]+([^\n,;]+)", text, default="SaaS App")
-        item_name = _extract_first(r"(?:plan|item|subscription|套餐)[:：\s]+([^\n,;]+)", text, default="Annual Subscription")
-        is_charged = any(k in lowered for k in ("charged", "renewed", "billed", "已扣费", "续费扣款"))
+    if any(k in lowered for k in ("subscription", "free trial", "auto-renew", "自动续费", "免费试用", "订阅", "免密扣款")):
+        provider = _extract_first(r"(?:service|provider|platform|app|服务商|平台)[:：\s]+([^\n,;]+)", text, default="SaaS / 会员服务")
+        item_name = _extract_first(r"(?:plan|item|subscription|套餐|会员)[:：\s]+([^\n,;]+)", text, default="连续包年会员")
+        is_charged = any(k in lowered for k in ("charged", "renewed", "billed", "已扣费", "续费扣款", "误扣"))
         return VoucherRecord(
             voucher_id=vid,
             category="subscription",
@@ -94,7 +148,7 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
             },
         )
 
-    # Credit card non-warranty perks (baggage delay / rental CDW / 90-day purchase protection)
+    # Credit card non-warranty perks
     if any(k in lowered for k in ("baggage delay", "行李延误", "rental cdw", "租车碰撞", "purchase protection", "购物保障")):
         card_name = _extract_first(r"(?:card|issuer|发卡行|信用卡)[:：\s]+([^\n,;]+)", text, default="Credit Card Issuer")
         if any(k in lowered for k in ("baggage", "行李")):
@@ -132,7 +186,7 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
         )
 
     # Flight
-    if any(k in lowered for k in ("flight", "airline", "eu261", "uk261", "us dot", "航班", "登机")):
+    if any(k in lowered for k in ("flight", "airline", "eu261", "uk261", "us dot", "航班", "登机", "国航", "东航", "南航")):
         provider = _extract_first(r"(?:airline|carrier|航司)[:：\s]+([^\n,;]+)", text, default="Unknown Airline")
         flight_no = _extract_first(r"\b([A-Z]{2}\s?\d{2,4})\b", text, default="FL000")
         delay_min = int(_extract_first(r"(?:delay|delayed|延误)[^\d]{0,10}(\d+)", text, default="0") or 0)
@@ -149,32 +203,37 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
                 "flight_number": flight_no,
                 "delay_minutes": delay_min,
                 "distance_km": distance_km,
-                "extraordinary_circumstances": "weather" in lowered or "strike" in lowered,
+                "cancelled": any(k in lowered for k in ("cancelled", "canceled", "取消", "航变")),
+                "extraordinary_circumstances": any(k in lowered for k in ("weather", "strike", "天气", "空管")),
             },
         )
 
-    # Rail
-    if any(k in lowered for k in ("sncf", "tgv", "eurostar", "deutsche bahn", "train", "rail", "ter", "高铁", "火车")):
-        provider = _extract_first(r"(?:operator|carrier|铁路)[:：\s]+([^\n,;]+)", text, default="SNCF")
-        if "eurostar" in lowered:
-            provider = "Eurostar"
-        elif "deutsche bahn" in lowered or "ice " in lowered:
-            provider = "Deutsche Bahn"
-        elif "sncf" in lowered or "tgv" in lowered:
-            provider = "SNCF"
-        train_no = _extract_first(r"\b((?:TGV|ICE|TER|ES|G|D)\s?\d{2,5})\b", text, default="TRAIN-1")
+    # Rail (12306 + SNCF + Eurostar + DB)
+    if any(k in lowered for k in ("12306", "sncf", "tgv", "eurostar", "deutsche bahn", "train", "rail", "ter", "高铁", "动车", "火车")):
+        provider = _extract_first(r"(?:operator|carrier|铁路)[:：\s]+([^\n,;]+)", text, default="")
+        if not provider:
+            if any(k in lowered for k in ("12306", "高铁", "动车", "火车")):
+                provider = "中国铁路 12306"
+            elif "eurostar" in lowered:
+                provider = "Eurostar"
+            elif "deutsche bahn" in lowered or "ice " in lowered:
+                provider = "Deutsche Bahn"
+            else:
+                provider = "SNCF"
+        train_no = _extract_first(r"\b((?:TGV|ICE|TER|ES|G|D|C|Z|T|K)\s?\d{1,5})\b", text, default="TRAIN-1")
         delay_min = int(_extract_first(r"(?:delay|delayed|晚点|延误)[^\d]{0,10}(\d+)", text, default="0") or 0)
         return VoucherRecord(
             voucher_id=vid,
             category="rail",
             provider=provider,
-            item_name=f"Rail Ticket {train_no}",
-            currency=currency,
+            item_name=f"{'高铁/列车' if '12306' in provider else 'Rail Ticket'} {train_no}",
+            currency="CNY" if "12306" in provider else currency,
             paid_amount=paid_amount,
             event_date=event_date,
             metadata={
                 "train_number": train_no,
                 "delay_minutes": delay_min,
+                "cancelled": any(k in lowered for k in ("停运", "cancelled", "canceled")),
             },
         )
 
@@ -212,10 +271,10 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
             metadata=meta,
         )
 
-    if any(k in lowered for k in ("warranty", "保修", "质保", "defect", "故障")):
-        provider = _extract_first(r"(?:brand|merchant|store|商家|品牌)[:：\s]+([^\n,;]+)", text, default="Retailer")
-        item_name = _extract_first(r"(?:item|product|商品)[:：\s]+([^\n,;]+)", text, default="Electronic Device")
-        months = int(_extract_first(r"(\d+)\s*(?:months?|个月)", text, default="24") or 24)
+    if any(k in lowered for k in ("warranty", "三包", "保修", "质保", "defect", "故障")):
+        provider = _extract_first(r"(?:brand|merchant|store|商家|品牌|平台)[:：\s]+([^\n,;]+)", text, default="商家")
+        item_name = _extract_first(r"(?:item|product|商品)[:：\s]+([^\n,;]+)", text, default="数码设备")
+        months = int(_extract_first(r"(\d+)\s*(?:months?|个月)", text, default="12" if currency == "CNY" else "24") or 12)
         return VoucherRecord(
             voucher_id=vid,
             category="warranty",
@@ -264,7 +323,7 @@ def records_from_dicts(raw_items: List[Dict[str, Any]]) -> List[VoucherRecord]:
                 category=str(item["category"]).lower(),
                 provider=str(item["provider"]),
                 item_name=str(item["item_name"]),
-                currency=str(item.get("currency", "EUR")).upper(),
+                currency=str(item.get("currency", "CNY")).upper(),
                 paid_amount=float(item["paid_amount"]),
                 event_date=str(item["event_date"]),
                 metadata=dict(item.get("metadata", {})),
@@ -362,6 +421,100 @@ def load_vouchers_from_path(
     return _load_single_file(target, pdf_extractor=pdf_extractor)
 
 
+def load_cn_demo_vouchers() -> List[VoucherRecord]:
+    """Return 6 realistic Mainland China daily consumer-rights demo scenarios."""
+    return [
+        VoucherRecord(
+            voucher_id="CN-JD-PP-01",
+            category="ecommerce",
+            provider="京东自营 (JD.com)",
+            item_name="索尼 WH-1000XM5 降噪耳机",
+            currency="CNY",
+            paid_amount=1999.0,
+            event_date="2026-12-28",
+            metadata={
+                "order_id": "JD-20261228-9941",
+                "current_price": 1699.0,
+                "protection_window_days": 30,
+            },
+        ),
+        VoucherRecord(
+            voucher_id="CN-CAAC-02",
+            category="flight",
+            provider="中国东方航空 (MU)",
+            item_name="上海虹桥 -> 北京首都 (MU5105)",
+            currency="CNY",
+            paid_amount=1180.0,
+            event_date="2026-12-25",
+            metadata={
+                "flight_number": "MU5105",
+                "booking_ref": "781-2394810293",
+                "delay_minutes": 305,
+                "extraordinary_circumstances": False,
+            },
+        ),
+        VoucherRecord(
+            voucher_id="CN-12306-03",
+            category="rail",
+            provider="中国铁路 12306",
+            item_name="北京南 -> 上海虹桥 (G105 停运退票)",
+            currency="CNY",
+            paid_amount=553.0,
+            event_date="2026-12-29",
+            metadata={
+                "train_number": "G105",
+                "order_id": "E882910442",
+                "cancelled": True,
+                "refund_fee_charged": 110.6,
+            },
+        ),
+        VoucherRecord(
+            voucher_id="CN-SF-04",
+            category="cn_express",
+            provider="顺丰速运",
+            item_name="顺丰特快（数码配件超时送达）",
+            currency="CNY",
+            paid_amount=23.0,
+            event_date="2026-12-27",
+            metadata={
+                "waybill_no": "SF1682930481920",
+                "issue_type": "delay",
+                "overdue_hours": 18.0,
+                "shipping_fee": 23.0,
+            },
+        ),
+        VoucherRecord(
+            voucher_id="CN-SANBAO-05",
+            category="warranty",
+            provider="天猫官方旗舰店",
+            item_name="机械键盘（购机第 10 天按键失灵）",
+            currency="CNY",
+            paid_amount=699.0,
+            event_date="2026-12-22",
+            metadata={
+                "order_id": "TM-20261222-7721",
+                "warranty_months": 12,
+                "has_defect": True,
+            },
+        ),
+        VoucherRecord(
+            voucher_id="CN-SUB-06",
+            category="subscription",
+            provider="WPS 超级会员（微信免密续费）",
+            item_name="连续包年超级会员（误扣未使用）",
+            currency="CNY",
+            paid_amount=198.0,
+            event_date="2026-12-29",
+            metadata={
+                "order_id": "WX-SUB-99201",
+                "subscription_mode": "charged",
+                "unused_after_renewal": True,
+                "refund_window_days": 14,
+            },
+        ),
+    ]
+
+
 def load_demo_vouchers() -> List[VoucherRecord]:
     """Return 4 core deterministic demo vouchers (EU261, SNCF G30, Price Protection, Warranty)."""
     return [
@@ -428,7 +581,7 @@ def load_demo_vouchers() -> List[VoucherRecord]:
 
 
 def load_extended_demo_vouchers() -> List[VoucherRecord]:
-    """Return 8 comprehensive demo vouchers covering every rule family in v0.5.0."""
+    """Return 8 comprehensive international demo vouchers covering global rule families."""
     return load_demo_vouchers() + [
         VoucherRecord(
             voucher_id="CC-EXT-05",
