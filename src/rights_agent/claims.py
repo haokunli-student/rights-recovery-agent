@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Dict, List
 
+from .privacy import redact_pii
 from .cn_laws import format_cn_legal_basis, get_cn_legal_citations
 from .models import (
     AgentRunResult,
@@ -489,9 +490,14 @@ def build_claim_packet(
     else:
         subject, body = _build_en_packet(record, assessment, str(ref_id))
 
+    # PII patterns (phone/ID/bank card) must not leak into packets even when
+    # provider/item fields contain them; order/waybill numbers are preserved
+    # by redact_pii. Direct callers get the same protection as orchestrator.
+    subject = redact_pii(subject).redacted_text
+    body = redact_pii(body).redacted_text
     return ClaimPacket(
         voucher_id=record.voucher_id,
-        provider=record.provider,
+        provider=redact_pii(str(record.provider)).redacted_text,
         subject=subject,
         body_markdown=body,
         attachments_checklist=list(assessment.required_evidence),

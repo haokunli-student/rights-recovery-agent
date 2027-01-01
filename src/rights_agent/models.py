@@ -17,6 +17,13 @@ class VoucherRecord:
     event_date: str  # ISO YYYY-MM-DD (journey date, purchase date, or renewal/trial date)
     metadata: Dict[str, Any] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        # Adversarial/JSON input may carry metadata=None or padded category.
+        if not isinstance(self.metadata, dict):
+            self.metadata = {}
+        self.category = str(self.category or "").strip()
+        self.voucher_id = str(self.voucher_id or "VOUCHER")
+
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 

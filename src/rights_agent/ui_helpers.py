@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import tempfile
 import zipfile
 from pathlib import Path
@@ -92,9 +93,16 @@ def build_claims_zip_bytes(
             "state.json",
             json.dumps(result.to_dict(), indent=2, ensure_ascii=False),
         )
+        used_names = set()
         for packet in result.claim_packets:
+            # Never let a voucher_id traverse out of claims/ in the zip.
+            safe = re.sub(r"[^A-Za-z0-9._-]", "_", str(packet.voucher_id)).strip(".") or "voucher"
+            base, n = safe, 2
+            while safe in used_names:
+                safe = f"{base}_{n}"; n += 1
+            used_names.add(safe)
             zf.writestr(
-                f"claims/{packet.voucher_id}.md",
+                f"claims/{safe}.md",
                 f"# {packet.subject}\n\n{packet.body_markdown}\n",
             )
             if packet.voucher_id in record_map and packet.voucher_id in assess_map:
@@ -102,7 +110,7 @@ def build_claims_zip_bytes(
                 assess = assess_map[packet.voucher_id]
                 if include_html_binders:
                     html_str = build_evidence_binder_html(rec, assess, packet)
-                    zf.writestr(f"claims/{packet.voucher_id}_binder.html", html_str)
+                    zf.writestr(f"claims/{safe}_binder.html", html_str)
                 if include_pdf_binders:
                     pdf_bytes = build_evidence_binder_pdf(rec, assess, packet)
                     raw_attachments = list(attachments_map.get(packet.voucher_id, ()))
@@ -111,5 +119,5 @@ def build_claims_zip_bytes(
                             pdf_bytes = merger(pdf_bytes, raw_attachments)
                         except RuntimeError:
                             pass
-                    zf.writestr(f"claims/{packet.voucher_id}_binder.pdf", pdf_bytes)
+                    zf.writestr(f"claims/{safe}_binder.pdf", pdf_bytes)
     return buf.getvalue()

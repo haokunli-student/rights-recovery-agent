@@ -47,3 +47,22 @@ def test_safe_stem_and_approval_gate(tmp_path):
     t=ClaimTracker(tmp_path/"t.db"); t.upsert_from_packet(res.claim_packets[0],res.assessments[0],today=date(2027,1,1))
     with pytest.raises(PermissionError): t.update_status("X1","sent",today=date(2027,1,1))
     assert t.update_status("X1","sent",today=date(2027,1,1),human_approved=True).status=="sent"
+
+def test_rsi2_zip_traversal_and_none_metadata_and_packet_pii():
+    import io, zipfile
+    from rights_agent.ui_helpers import build_claims_zip_bytes
+    from rights_agent.claims import build_claim_packet
+    from rights_agent.rules import evaluate_voucher
+    r = VoucherRecord(voucher_id="../../evil", category=" cn_auto_renewal ", provider="某平台 13800138000",
+                      item_name="会员 身份证110101199001011234", currency="CNY", paid_amount=298.0,
+                      event_date="2026-12-20", metadata={"auto_renewed_without_notice": True, "renewal_amount": 298.0})
+    a = evaluate_voucher(r, date(2027, 1, 1))
+    assert a.eligible
+    pkt = build_claim_packet(r, a)
+    assert "13800138000" not in pkt.body_markdown and "110101199001011234" not in pkt.body_markdown
+    res = RightsRecoveryAgent(as_of=date(2027, 1, 1)).run([r])
+    names = zipfile.ZipFile(io.BytesIO(build_claims_zip_bytes(res))).namelist()
+    assert all(".." not in n.split("/") for n in names), names
+    r2 = VoucherRecord(voucher_id="Y", category="cn_auto_renewal", provider="x", item_name="y",
+                       currency="CNY", paid_amount=10.0, event_date="2026-12-20", metadata=None)
+    assert not evaluate_voucher(r2, date(2027, 1, 1)).eligible
