@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>权益追回工作台 · Rights Recovery</title>
+  <style>
+    :root {
+      --bg: #F5F2EB;
+      --surface: #FFFFFF;
+      --surface-subtle: #FAF8F4;
+      --surface-dark: #162B23;
+      --surface-dark-2: #1E3A2F;
+      --ink: #171715;
+      --ink-muted: #625F58;
+      --ink-faint: #8E8A80;
+      --ink-inverse: #F5F2EB;
+      --border: #E3DED4;
+      --border-strong: #C9C2B5;
+      --accent: #183D30;
+      --accent-hover: #102B22;
+      --accent-soft: #EBF2EE;
+      --gold: #9A7B4F;
+      --warn: #942B22;
+      --warn-soft: #F9EDEB;
+      --radius: 10px;
+      --serif: "Songti SC", "Noto Serif SC", "STSong", Georgia, "Times New Roman", serif;
+      --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top Masthead */
+    .masthead {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(245, 242, 235, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .masthead-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .brand-title {
+      font-family: var(--serif);
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--ink);
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      font-family: var(--mono);
+    }
+
+    .controls-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px;
+    }
+
+    .segmented button {
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      padding: 6px 12px;
+      font-size: 12.5px;
+      font-family: var(--sans);
+      cursor: pointer;
+      border-radius: 4px;
+      transition: all 0.15s ease;
+    }
+
+    .segmented button.active {
+      background: var(--ink);
+      color: var(--ink-inverse);
+      font-weight: 500;
+    }
+
+    .field-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .field-inline select,
+    .field-inline input[type="date"] {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 12.5px;
+      font-family: var(--sans);
+      outline: none;
+    }
+
+    .field-inline select:focus,
+    .field-inline input[type="date"]:focus {
+      border-color: var(--accent);
+    }
+
+    .local-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 500;
+    }
+
+    .local-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 36px 24px 72px;
+    }
+
+    /* Editorial Header */
+    .hero-head {
+      margin-bottom: 28px;
+      max-width: 780px;
+    }
+
+    .hero-kicker {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin-bottom: 8px;
+    }
+
+    .hero-head h1 {
+      font-family: var(--serif);
+      font-size: 32px;
+      font-weight: 700;
+      line-height: 1.25;
+      margin: 0 0 10px;
+      letter-spacing: 0.01em;
+    }
+
+    .hero-head p {
+      margin: 0;
+      color: var(--ink-muted);
+      font-size: 14.5px;
+    }
+
+    /* Prominent Dual-Channel Workbench */
+    .workbench {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 20px;
+      margin-bottom: 32px;
+    }
+
+    @media (max-width: 880px) {
+      .workbench { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 26px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .panel-dark {
+      background: var(--surface-dark);
+      border-color: var(--surface-dark);
+      color: var(--ink-inverse);
+    }
+
+    .panel-eyebrow {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      margin-bottom: 6px;
+    }
+
+    .panel-dark .panel-eyebrow {
+      color: #9BB5A8;
+    }
+
+    .panel-title {
+      font-family: var(--serif);
+      font-size: 21px;
+      font-weight: 700;
+      margin: 0 0 8px;
+    }
+
+    .panel-desc {
+      margin: 0 0 18px;
+      font-size: 13.5px;
+      color: var(--ink-muted);
+    }
+
+    .panel-dark .panel-desc {
+      color: #C8D6CE;
+    }
+
+    /* Upload Dropzone */
+    .dropzone {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 8px;
+      background: var(--surface-subtle);
+      padding: 28px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      position: relative;
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .dropzone-icon {
+      width: 32px;
+      height: 32px;
+      margin: 0 auto 10px;
+      color: var(--accent);
+    }
+
+    .dropzone-main {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 4px;
+    }
+
+    .dropzone-sub {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+
+    .format-tags {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+
+    .format-tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 3px 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-muted);
+      border-radius: 4px;
+    }
+
+    .file-queue {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+
+    .file-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12.5px;
+    }
+
+    .file-item-name {
+      font-family: var(--mono);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 75%;
+    }
+
+    .file-remove {
+      border: none;
+      background: none;
+      color: var(--warn);
+      cursor: pointer;
+      font-size: 12px;
+      padding: 2px 6px;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border-radius: 7px;
+      padding: 11px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: var(--sans);
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #FFFFFF;
+      width: 100%;
+      margin-top: 16px;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-ivory {
+      background: #F5F2EB;
+      color: var(--surface-dark);
+      width: 100%;
+      padding: 13px 20px;
+      font-size: 14.5px;
+    }
+
+    .btn-ivory:hover:not(:disabled) {
+      background: #FFFFFF;
+    }
+
+    .btn-outline {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border-strong);
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .btn-outline:hover:not(:disabled) {
+      border-color: var(--ink);
+      background: var(--surface-subtle);
+    }
+
+    .scenario-list {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 22px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 14px;
+      font-size: 12.5px;
+      color: #DCE5DF;
+    }
+
+    .scenario-list li {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .scenario-bullet {
+      width: 5px;
+      height: 5px;
+      background: #C9A96E;
+      border-radius: 1px;
+      flex-shrink: 0;
+    }
+
+    /* Banner / Error */
+    .notice {
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 20px;
+      display: none;
+    }
+
+    .notice.show { display: block; }
+    .notice-warn {
+      background: var(--warn-soft);
+      border: 1px solid #E5C2BE;
+      color: var(--warn);
+    }
+    .notice-info {
+      background: var(--accent-soft);
+      border: 1px solid #C6DAD0;
+      color: var(--accent);
+    }
+
+    /* Results Section */
+    #resultsSection {
+      display: none;
+      animation: fadeIn 0.25s ease;
+    }
+
+    #resultsSection.visible { display: block; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* KPI Strip */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 20px;
+      overflow: hidden;
+    }
+
+    @media (max-width: 760px) {
+      .kpi-strip { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .kpi-cell {
+      padding: 18px 22px;
+      border-right: 1px solid var(--border);
+    }
+
+    .kpi-cell:last-child { border-right: none; }
+
+    .kpi-label {
+      font-size: 11.5px;
+      color: var(--ink-faint);
+      letter-spacing: 0.04em;
+      margin-bottom: 6px;
+    }
+
+    .kpi-value {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .kpi-value.money {
+      color: var(--accent);
+    }
+
+    /* Export Toolbar */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+    }
+
+    .section-heading {
+      font-family: var(--serif);
+      font-size: 19px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Ledger Table */
+    .ledger-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow-x: auto;
+      margin-bottom: 30px;
+    }
+
+    table.ledger {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    table.ledger th {
+      text-align: left;
+      padding: 12px 16px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      background: var(--surface-subtle);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    table.ledger td {
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    table.ledger tr:last-child td { border-bottom: none; }
+
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+    .status-tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    .status-ok {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .status-no {
+      background: var(--surface-subtle);
+      color: var(--ink-faint);
+    }
+
+    /* Claim Cards */
+    .claims-list {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .claim-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .claim-header {
+      padding: 16px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+      background: var(--surface);
+      border-bottom: 1px solid transparent;
+      transition: background 0.15s ease;
+    }
+
+    .claim-header:hover { background: var(--surface-subtle); }
+
+    .claim-card.open .claim-header {
+      border-bottom-color: var(--border);
+      background: var(--surface-subtle);
+    }
+
+    .claim-header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .lang-chip {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      color: var(--ink-muted);
+    }
+
+    .claim-subject {
+      font-weight: 600;
+      font-size: 14.5px;
+      color: var(--ink);
+    }
+
+    .claim-amount {
+      font-family: var(--mono);
+      font-weight: 700;
+      color: var(--accent);
+      font-size: 14px;
+      white-space: nowrap;
+    }
+
+    .claim-body {
+      display: none;
+      padding: 22px;
+    }
+
+    .claim-card.open .claim-body { display: block; }
+
+    .law-box {
+      background: #FAF8F2;
+      border-left: 3px solid var(--gold);
+      padding: 12px 16px;
+      border-radius: 0 6px 6px 0;
+      margin-bottom: 16px;
+    }
+
+    .law-box-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #6B532F;
+      margin-bottom: 6px;
+      letter-spacing: 0.03em;
+    }
+
+    .law-box ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 12.5px;
+      color: var(--ink);
+    }
+
+    .law-box li { margin-bottom: 4px; }
+
+    .draft-editor {
+      width: 100%;
+      min-height: 220px;
+      padding: 14px;
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      font-family: var(--sans);
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: var(--ink);
+      background: #FDFCFA;
+      resize: vertical;
+      outline: none;
+    }
+
+    .draft-editor:focus { border-color: var(--accent); }
+
+    .guardrail-row {
+      margin-top: 14px;
+      padding: 12px 14px;
+      background: var(--warn-soft);
+      border: 1px solid #E8C7C3;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .guardrail-check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--warn);
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .claim-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .footer-note {
+      margin-top: 48px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--ink-faint);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand">
+        <span class="brand-title" id="brandTitle">权益追回工作台</span>
+        <span class="brand-sub">RIGHTS RECOVERY</span>
+      </div>
+      <div class="controls-bar">
+        <div class="segmented" role="group" aria-label="Region">
+          <button id="btnRegionCn" class="active" type="button">中国境内</button>
+          <button id="btnRegionIntl" type="button">国外 / 国际</button>
+        </div>
+        <label class="field-inline">
+          <span id="lblLang">语言</span>
+          <select id="selLang">
+            <option value="auto" selected>自动判断</option>
+            <option value="zh">中文</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <label class="field-inline">
+          <span id="lblDate">评估日</span>
+          <input id="inpDate" type="date" value="2027-01-01" />
+        </label>
+        <span class="local-pill"><span class="local-dot"></span><span id="lblLocal">本地离线运行</span></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero-head">
+      <div class="hero-kicker" id="heroKicker">PERSONAL CONSUMER RIGHTS · VERIFIED STATUTORY CITATIONS</div>
+      <h1 id="heroTitle">把被遗忘的发票、车票与订单，转化为依法可追回的款项。</h1>
+      <p id="heroDesc">上传任意 PDF 发票、电子车票或订单文本，或直接一键运行内置高频场景。全部规则评估、真实中国法条核验与 PDF/HTML 证据合订本均在你的设备本地完成。</p>
+    </section>
+
+    <div id="statusNotice" class="notice"></div>
+
+    <!-- Dual-Channel Prominent Workbench -->
+    <section class="workbench">
+      <!-- Channel 1: File Upload -->
+      <div class="panel">
+        <div>
+          <div class="panel-eyebrow" id="upEyebrow">CHANNEL 01 · LOCAL DOCUMENT INGESTION</div>
+          <h2 class="panel-title" id="upTitle">文件上传通道</h2>
+          <p class="panel-desc" id="upDesc">拖入电子发票、12306/航司行程单、顺丰快递单或 JSON 凭证，支持多文件批量解析。</p>
+
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload files">
+            <input id="fileInput" type="file" multiple accept=".pdf,.txt,.md,.json" hidden />
+            <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" stroke-linecap="round"/>
+            </svg>
+            <div class="dropzone-main" id="dzMain">拖拽文件至此处，或点击选择本地文件</div>
+            <div class="dropzone-sub" id="dzSub">所有文件仅在本机内存中解析，不上传任何第三方云端</div>
+            <div class="format-tags">
+              <span class="format-tag">PDF 发票 / 车票</span>
+              <span class="format-tag">TXT / MD 订单文本</span>
+              <span class="format-tag">JSON 批量凭证</span>
+            </div>
+          </div>
+
+          <div id="fileQueue" class="file-queue"></div>
+        </div>
+
+        <button id="btnRunUpload" class="btn btn-primary" type="button" disabled>
+          <span id="btnRunUploadText">解析已选文件并生成索赔材料</span>
+        </button>
+      </div>
+
+      <!-- Channel 2: One-Click Generation -->
+      <div class="panel panel-dark">
+        <div>
+          <div class="panel-eyebrow" id="oneEyebrow">CHANNEL 02 · INSTANT WORKBENCH</div>
+          <h2 class="panel-title" id="oneTitle">一键生成全套维权材料</h2>
+          <p class="panel-desc" id="oneDesc">无需准备文件，立即演练真实高频维权场景，自动计算可追回金额并附真实法律条文。</p>
+
+          <ul id="scenarioList" class="scenario-list">
+            <li><span class="scenario-bullet"></span>京东自营 30 天保价退差</li>
+            <li><span class="scenario-bullet"></span>国内航班延误（CAAC）</li>
+            <li><span class="scenario-bullet"></span>12306 停运免手续费退票</li>
+            <li><span class="scenario-bullet"></span>顺丰特快超时退运费</li>
+            <li><span class="scenario-bullet"></span>国家三包 15 日故障换新</li>
+            <li><span class="scenario-bullet"></span>微信免密续费误扣退款</li>
+          </ul>
+        </div>
+
+        <button id="btnOneClick" class="btn btn-ivory" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M5 12h14m-6-6 6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span id="btnOneClickText">一键生成中国境内 6 场景索赔包</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Results Area -->
+    <section id="resultsSection">
+      <div class="kpi-strip">
+        <div class="kpi-cell">
+          <div class="kpi-label" id="kpiLbl1">已扫描凭证</div>
+          <div class="kpi-value" id="kpiScanned">0</div>
+        </div>
+        <div class="kpi-cell">
+          <div class="kpi-label" id="kpiLbl2">可维权 / 提醒项</div>
+          <div class="kpi-value" id="kpiEligible">0</div>
+        </div>
+        <div class="kpi-cell">
+          <div class="kpi-label" id="kpiLbl3">日历截止提醒</div>
+          <div class="kpi-value" id="kpiReminders">0</div>
+        </div>
+        <div class="kpi-cell">
+          <div class="kpi-label" id="kpiLbl4">预计可追回总额</div>
+          <div class="kpi-value money" id="kpiTotal">0.00</div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <h3 class="section-heading" id="ledgerHeading">权益核验台账</h3>
+        <div class="toolbar-actions">
+          <button id="btnExportIcs" class="btn btn-outline" type="button">导出日历提醒 (.ics)</button>
+          <button id="btnExportMd" class="btn btn-outline" type="button">导出汇总报告 (.md)</button>
+          <button id="btnExportZip" class="btn btn-outline" type="button" style="border-color: var(--accent); color: var(--accent); font-weight: 600;">一键打包全部索赔函 + HTML/PDF (.zip)</button>
+        </div>
+      </div>
+
+      <div class="ledger-wrap">
+        <table class="ledger">
+          <thead>
+            <tr>
+              <th id="thId">凭证编号</th>
+              <th id="thProvider">平台 / 服务商</th>
+              <th id="thItem">商品 / 行程</th>
+              <th id="thRule">命中规则</th>
+              <th id="thStatus">判定</th>
+              <th id="thAmount" style="text-align:right;">预计可追回</th>
+              <th id="thDeadline">截止日期</th>
+            </tr>
+          </thead>
+          <tbody id="ledgerBody"></tbody>
+        </table>
+      </div>
+
+      <div class="toolbar">
+        <h3 class="section-heading" id="claimsHeading">人工审批制索赔函与真实法条依据</h3>
+      </div>
+      <div id="claimsList" class="claims-list"></div>
+    </section>
+
+    <footer class="footer-note">
+      <span>Rights Recovery Agent v0.7.0 · Local-First Consumer Rights Workbench</span>
+      <span id="footerDisclaimer">本工具提供结构化规则核验与真实法条索引参考，不构成正式法律意见；所有函件均强制人工审批后方可导出发送。</span>
+    </footer>
+  </main>
+
+  <script>
+    const state = {
+      region: "cn",
+      stagedFiles: [],
+      lastResult: null,
+      editedBodies: {},
+    };
+
+    const I18N = {
+      cn: {
+        brandTitle: "权益追回工作台",
+        lblLang: "语言",
+        lblDate: "评估日",
+        lblLocal: "本地离线运行",
+        heroTitle: "把被遗忘的发票、车票与订单，转化为依法可追回的款项。",
+        heroDesc: "上传任意 PDF 发票、电子车票或订单文本，或直接一键运行内置高频场景。全部规则评估、真实中国法条核验与 PDF/HTML 证据合订本均在你的设备本地完成。",
+        upTitle: "文件上传通道",
+        upDesc: "拖入电子发票、12306/航司行程单、顺丰快递单或 JSON 凭证，支持多文件批量解析。",
+        dzMain: "拖拽文件至此处，或点击选择本地文件",
+        dzSub: "所有文件仅在本机内存中解析，不上传任何第三方云端",
+        btnRunUploadText: "解析已选文件并生成索赔材料",
+        oneTitle: "一键生成全套维权材料",
+        oneDesc: "无需准备文件，立即演练中国境内高频维权场景，自动计算可追回金额并嵌入真实中国法条。",
+        btnOneClickText: "一键生成中国境内 6 场景索赔包",
+        scenarios: [
+          "京东自营 30 天保价退差",
+          "国内航班延误（CAAC / 12326）",
+          "12306 停运免手续费退票",
+          "顺丰特快超时退运费（12305）",
+          "国家三包 15 日故障换新",
+          "微信免密续费误扣退款（12315）",
+        ],
+        kpi1: "已扫描凭证",
+        kpi2: "可维权 / 提醒项",
+        kpi3: "日历截止提醒",
+        kpi4: "预计可追回总额",
+        ledgerHeading: "权益核验台账",
+        claimsHeading: "人工审批制索赔函与真实法条依据",
+        btnIcs: "导出日历提醒 (.ics)",
+        btnMd: "导出汇总报告 (.md)",
+        btnZip: "一键打包全部索赔函 + HTML/PDF (.zip)",
+        statusOk: "可维权",
+        statusNo: "暂不满足",
+        lawBoxTitle: "已嵌入的真实中国法律法规依据",
+        guardrailLabel: "我已人工核对订单号、个人姓名与收款信息（勾选后解锁导出）",
+        dlMd: "下载 .md 话术",
+        dlHtml: "下载中文可打印 HTML",
+        dlPdf: "下载 PDF 证据本",
+      },
+      intl: {
+        brandTitle: "Rights Recovery",
+        lblLang: "Language",
+        lblDate: "As-of Date",
+        lblLocal: "100% Local",
+        heroTitle: "Turn forgotten tickets, invoices, and subscriptions into recoverable money.",
+        heroDesc: "Drop PDF invoices, e-tickets, or JSON vouchers — or trigger the one-click 8-scenario international suite. Everything runs locally on your machine.",
+        upTitle: "Document Upload Channel",
+        upDesc: "Drag & drop PDF receipts, flight/rail confirmations, or structured JSON voucher files for batch evaluation.",
+        dzMain: "Drop files here, or click to browse local files",
+        dzSub: "Files are parsed strictly in local memory and never leave your machine",
+        btnRunUploadText: "Parse Uploaded Files & Generate Claims",
+        oneTitle: "One-Click Full Claim Suite",
+        oneDesc: "Run all 8 international consumer-rights scenarios instantly — EU261, SNCF G30, Navigo, Card Extended Warranty & Perks.",
+        btnOneClickText: "One-Click Generate 8 International Scenarios",
+        scenarios: [
+          "EU261 / UK261 / US DOT Flights",
+          "SNCF G30 / Eurostar / DB Rail",
+          "Paris Navigo Punctuality Refund",
+          "Credit Card Extended Warranty",
+          "Baggage Delay & Rental CDW",
+          "Subscription Trial / Renewal Guard",
+        ],
+        kpi1: "Vouchers Scanned",
+        kpi2: "Actionable Claims",
+        kpi3: "Calendar Reminders",
+        kpi4: "Est. Recoverable Total",
+        ledgerHeading: "Eligibility Assessment Ledger",
+        claimsHeading: "Approval-Gated Claim Packets",
+        btnIcs: "Download reminders.ics",
+        btnMd: "Download summary.md",
+        btnZip: "Download Full Bundle + PDF/HTML (.zip)",
+        statusOk: "ELIGIBLE",
+        statusNo: "NO ACTION",
+        lawBoxTitle: "Verified Statutory Citations",
+        guardrailLabel: "I have reviewed this draft and verified my personal details (unlocks export)",
+        dlMd: "Download .md",
+        dlHtml: "Printable HTML",
+        dlPdf: "PDF Binder",
+      },
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function showNotice(msg, type = "info") {
+      const el = $("statusNotice");
+      el.textContent = msg;
+      el.className = `notice show notice-${type}`;
+    }
+
+    function clearNotice() {
+      $("statusNotice").className = "notice";
+    }
+
+    function applyRegionUI(region) {
+      state.region = region;
+      const t = I18N[region];
+      $("btnRegionCn").classList.toggle("active", region === "cn");
+      $("btnRegionIntl").classList.toggle("active", region === "intl");
+      $("brandTitle").textContent = t.brandTitle;
+      $("lblLang").textContent = t.lblLang;
+      $("lblDate").textContent = t.lblDate;
+      $("lblLocal").textContent = t.lblLocal;
+      $("heroTitle").textContent = t.heroTitle;
+      $("heroDesc").textContent = t.heroDesc;
+      $("upTitle").textContent = t.upTitle;
+      $("upDesc").textContent = t.upDesc;
+      $("dzMain").textContent = t.dzMain;
+      $("dzSub").textContent = t.dzSub;
+      $("btnRunUploadText").textContent = t.btnRunUploadText;
+      $("oneTitle").textContent = t.oneTitle;
+      $("oneDesc").textContent = t.oneDesc;
+      $("btnOneClickText").textContent = t.btnOneClickText;
+      $("kpiLbl1").textContent = t.kpi1;
+      $("kpiLbl2").textContent = t.kpi2;
+      $("kpiLbl3").textContent = t.kpi3;
+      $("kpiLbl4").textContent = t.kpi4;
+      $("ledgerHeading").textContent = t.ledgerHeading;
+      $("claimsHeading").textContent = t.claimsHeading;
+      $("btnExportIcs").textContent = t.btnIcs;
+      $("btnExportMd").textContent = t.btnMd;
+      $("btnExportZip").textContent = t.btnZip;
+
+      $("scenarioList").innerHTML = t.scenarios
+        .map((s) => `<li><span class="scenario-bullet"></span>${escapeHtml(s)}</li>`)
+        .join("");
+
+      if (state.lastResult) {
+        renderResult(state.lastResult);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderFileQueue() {
+      const container = $("fileQueue");
+      $("btnRunUpload").disabled = state.stagedFiles.length === 0;
+      if (state.stagedFiles.length === 0) {
+        container.innerHTML = "";
+        return;
+      }
+      container.innerHTML = state.stagedFiles
+        .map(
+          (f, idx) => `
+          <div class="file-item">
+            <span class="file-item-name">${escapeHtml(f.name)} (${Math.max(1, Math.round(f.size / 1024))} KB)</span>
+            <button class="file-remove" type="button" data-idx="${idx}">移除</button>
+          </div>`
+        )
+        .join("");
+      container.querySelectorAll(".file-remove").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.stagedFiles.splice(Number(btn.dataset.idx), 1);
+          renderFileQueue();
+        });
+      });
+    }
+
+    function addFiles(fileList) {
+      for (const f of fileList) {
+        if (!state.stagedFiles.some((x) => x.name === f.name && x.size === f.size)) {
+          state.stagedFiles.push(f);
+        }
+      }
+      renderFileQueue();
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || "");
+          resolve(dataUrl.split(",")[1] || "");
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function renderResult(result) {
+      state.lastResult = result;
+      const t = I18N[state.region];
+      const section = $("resultsSection");
+      section.classList.add("visible");
+
+      $("kpiScanned").textContent = result.records.length;
+      $("kpiEligible").textContent = result.claim_packets.length;
+      $("kpiReminders").textContent = result.reminders.length;
+
+      const totals = Object.entries(result.total_recoverable_by_currency || {})
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([curr, amt]) => `${curr} ${Number(amt).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+        .join(" + ");
+      $("kpiTotal").textContent = totals || "0.00";
+
+      const recMap = Object.fromEntries(result.records.map((r) => [r.voucher_id, r]));
+      const assessMap = Object.fromEntries(result.assessments.map((a) => [a.voucher_id, a]));
+
+      $("ledgerBody").innerHTML = result.assessments
+        .map((a) => {
+          const r = recMap[a.voucher_id];
+          const amountStr =
+            a.estimated_recovery > 0
+              ? `${a.currency} ${Number(a.estimated_recovery).toFixed(2)}`
+              : a.eligible
+              ? state.region === "cn" ? "到期提醒" : "Alert"
+              : "-";
+          return `
+            <tr>
+              <td class="mono">${escapeHtml(a.voucher_id)}</td>
+              <td>${escapeHtml(r.provider)}</td>
+              <td>${escapeHtml(r.item_name)}</td>
+              <td class="mono" style="font-size:12px;color:var(--ink-muted);">${escapeHtml(a.rule_code)}</td>
+              <td><span class="status-tag ${a.eligible ? "status-ok" : "status-no"}">${a.eligible ? t.statusOk : t.statusNo}</span></td>
+              <td class="mono" style="text-align:right;font-weight:600;color:${a.estimated_recovery > 0 ? "var(--accent)" : "var(--ink-muted)"};">${escapeHtml(amountStr)}</td>
+              <td class="mono" style="font-size:12px;">${escapeHtml(a.deadline_date || "-")}</td>
+            </tr>`;
+        })
+        .join("");
+
+      const claimsEl = $("claimsList");
+      claimsEl.innerHTML = result.claim_packets
+        .map((pkt, idx) => {
+          const bodyVal = state.editedBodies[pkt.voucher_id] ?? pkt.body_markdown;
+          const amountStr =
+            pkt.estimated_recovery > 0
+              ? `${pkt.currency} ${Number(pkt.estimated_recovery).toFixed(2)}`
+              : state.region === "cn" ? "提醒" : "Alert";
+
+          const lawsHtml =
+            pkt.legal_citations && pkt.legal_citations.length
+              ? `<div class="law-box">
+                  <div class="law-box-title">${escapeHtml(t.lawBoxTitle)}</div>
+                  <ul>${pkt.legal_citations
+                    .map(
+                      (c) =>
+                        `<li><strong>《${escapeHtml(c.statute)}》${escapeHtml(c.article)}</strong>（${escapeHtml(c.reference)}）：${escapeHtml(c.summary)}</li>`
+                    )
+                    .join("")}</ul>
+                </div>`
+              : "";
+
+          return `
+            <article class="claim-card ${idx === 0 ? "open" : ""}" data-vid="${escapeHtml(pkt.voucher_id)}">
+              <div class="claim-header">
+                <div class="claim-header-left">
+                  <span class="lang-chip">${escapeHtml(pkt.language.toUpperCase())}</span>
+                  <span class="mono" style="font-size:12px;color:var(--ink-muted);">${escapeHtml(pkt.voucher_id)}</span>
+                  <span class="claim-subject">${escapeHtml(pkt.subject)}</span>
+                </div>
+                <span class="claim-amount">${escapeHtml(amountStr)}</span>
+              </div>
+              <div class="claim-body">
+                ${lawsHtml}
+                <textarea class="draft-editor" data-vid="${escapeHtml(pkt.voucher_id)}">${escapeHtml(bodyVal)}</textarea>
+                <div class="guardrail-row">
+                  <label class="guardrail-check">
+                    <input type="checkbox" class="chk-approve" data-vid="${escapeHtml(pkt.voucher_id)}" />
+                    <span>${escapeHtml(t.guardrailLabel)}</span>
+                  </label>
+                  <div class="claim-actions">
+                    <button type="button" class="btn btn-outline act-md" data-vid="${escapeHtml(pkt.voucher_id)}" disabled>${escapeHtml(t.dlMd)}</button>
+                    <button type="button" class="btn btn-outline act-html" data-vid="${escapeHtml(pkt.voucher_id)}" disabled>${escapeHtml(t.dlHtml)}</button>
+                    <button type="button" class="btn btn-outline act-pdf" data-vid="${escapeHtml(pkt.voucher_id)}" disabled>${escapeHtml(t.dlPdf)}</button>
+                  </div>
+                </div>
+              </div>
+            </article>`;
+        })
+        .join("");
+
+      claimsEl.querySelectorAll(".claim-header").forEach((hdr) => {
+        hdr.addEventListener("click", () => hdr.parentElement.classList.toggle("open"));
+      });
+
+      claimsEl.querySelectorAll(".draft-editor").forEach((ta) => {
+        ta.addEventListener("input", () => {
+          state.editedBodies[ta.dataset.vid] = ta.value;
+        });
+      });
+
+      claimsEl.querySelectorAll(".chk-approve").forEach((chk) => {
+        chk.addEventListener("change", () => {
+          const card = chk.closest(".claim-card");
+          card.querySelectorAll(".claim-actions button").forEach((b) => (b.disabled = !chk.checked));
+        });
+      });
+
+      claimsEl.querySelectorAll(".act-md").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const vid = btn.dataset.vid;
+          const pkt = result.claim_packets.find((p) => p.voucher_id === vid);
+          const body = state.editedBodies[vid] ?? pkt.body_markdown;
+          downloadBlob(new Blob([`# ${pkt.subject}\n\n${body}\n`], { type: "text/markdown;charset=utf-8" }), `${vid}.md`);
+        });
+      });
+
+      const bindRemoteExport = (selector, fmt) => {
+        claimsEl.querySelectorAll(selector).forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const vid = btn.dataset.vid;
+            const pkt = { ...result.claim_packets.find((p) => p.voucher_id === vid) };
+            pkt.body_markdown = state.editedBodies[vid] ?? pkt.body_markdown;
+            try {
+              const resp = await fetch("/api/export-binder", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  format: fmt,
+                  record: recMap[vid],
+                  assessment: assessMap[vid],
+                  packet: pkt,
+                }),
+              });
+              if (!resp.ok) throw new Error(await resp.text());
+              const blob = await resp.blob();
+              downloadBlob(blob, `${vid}_binder.${fmt}`);
+            } catch (err) {
+              showNotice(`导出失败：${err.message}`, "warn");
+            }
+          });
+        });
+      };
+
+      bindRemoteExport(".act-html", "html");
+      bindRemoteExport(".act-pdf", "pdf");
+
+      section.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    // Event bindings
+    $("btnRegionCn").addEventListener("click", () => applyRegionUI("cn"));
+    $("btnRegionIntl").addEventListener("click", () => applyRegionUI("intl"));
+
+    const dz = $("dropzone");
+    const fileInput = $("fileInput");
+    dz.addEventListener("click", () => fileInput.click());
+    dz.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") fileInput.click(); });
+    dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+    dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+    dz.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dz.classList.remove("dragover");
+      if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
+    });
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files?.length) addFiles(fileInput.files);
+      fileInput.value = "";
+    });
+
+    $("btnOneClick").addEventListener("click", async () => {
+      clearNotice();
+      const btn = $("btnOneClick");
+      btn.disabled = true;
+      try {
+        const resp = await fetch("/api/evaluate-demo", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            region: state.region === "cn" ? "cn" : "intl_ext",
+            as_of: $("inpDate").value,
+            language: $("selLang").value,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || "Request failed");
+        state.editedBodies = {};
+        renderResult(data.result);
+      } catch (err) {
+        showNotice(
+          window.location.protocol === "file:"
+            ? "请通过本地服务启动以启用完整解析引擎：python -m rights_agent.web_server --open"
+            : `生成失败：${err.message}`,
+          "warn"
+        );
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $("btnRunUpload").addEventListener("click", async () => {
+      clearNotice();
+      if (!state.stagedFiles.length) return;
+      const btn = $("btnRunUpload");
+      btn.disabled = true;
+      try {
+        const encoded = await Promise.all(
+          state.stagedFiles.map(async (f) => ({ name: f.name, content_b64: await fileToBase64(f) }))
+        );
+        const resp = await fetch("/api/evaluate-uploads", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            files: encoded,
+            as_of: $("inpDate").value,
+            language: $("selLang").value,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || "Upload parse failed");
+        if (data.skipped_files && data.skipped_files.length) {
+          showNotice(
+            `已跳过 ${data.skipped_files.length} 个文件：` +
+              data.skipped_files.map((x) => `${x.file} (${x.reason})`).join("；"),
+            "warn"
+          );
+        }
+        state.editedBodies = {};
+        renderResult(data.result);
+      } catch (err) {
+        showNotice(`文件解析失败：${err.message}`, "warn");
+      } finally {
+        btn.disabled = state.stagedFiles.length === 0;
+      }
+    });
+
+    $("btnExportIcs").addEventListener("click", () => {
+      if (!state.lastResult) return;
+      downloadBlob(new Blob([state.lastResult.ics_content], { type: "text/calendar;charset=utf-8" }), "reminders.ics");
+    });
+
+    $("btnExportMd").addEventListener("click", () => {
+      if (!state.lastResult) return;
+      downloadBlob(new Blob([state.lastResult.summary_markdown], { type: "text/markdown;charset=utf-8" }), "summary.md");
+    });
+
+    $("btnExportZip").addEventListener("click", async () => {
+      if (!state.lastResult) return;
+      try {
+        const resp = await fetch("/api/export-zip", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            records: state.lastResult.records,
+            as_of: $("inpDate").value,
+            language: $("selLang").value,
+            edited_bodies: state.editedBodies,
+          }),
+        });
+        if (!resp.ok) throw new Error(await resp.text());
+        downloadBlob(await resp.blob(), "rights_recovery_bundle.zip");
+      } catch (err) {
+        showNotice(`打包导出失败：${err.message}`, "warn");
+      }
+    });
+
+    // Startup check
+    if (window.location.protocol === "file:") {
+      showNotice("提示：当前以本地文件打开预览，请在终端运行 python -m rights_agent.web_server --open 以启用后端解析与导出。", "info");
+    }
+  </script>
+</body>
+</html>

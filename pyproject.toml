@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rights-recovery-agent"
-version = "0.6.2"
-description = "Local-first personal Rights Recovery Agent with China Mainland-first UI, verified PRC legal citations, bilingual CJK PDF & HTML binders, SQLite tracker & escalation, Streamlit UI, and MCP server."
+version = "0.7.0"
+description = "Local-first personal Rights Recovery Agent with editorial HTML workbench, China Mainland-first rules & verified PRC legal citations, bilingual CJK PDF & HTML binders, SQLite tracker, Streamlit UI, and MCP server."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -21,6 +21,10 @@ all = ["pypdf>=5.0", "reportlab>=4.0", "mcp>=1.2.0", "streamlit>=1.38.0"]
 
 [project.scripts]
 rights-agent = "rights_agent.cli:main"
+rights-agent-web = "rights_agent.web_server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+rights_agent = ["web/*.html"]
