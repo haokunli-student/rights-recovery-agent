@@ -1,4 +1,4 @@
-"""Zero-dependency local HTTP server serving the editorial HTML frontend, SQLite tracker, PII redaction, & rebuttal APIs."""
+"""Zero-dependency local HTTP server serving the editorial HTML frontend, SQLite tracker, PII redaction, rebuttal, & PDF-merging APIs."""
 
 from __future__ import annotations
 
@@ -10,13 +10,14 @@ from datetime import date
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import parse_qs, urlparse
 
 from .evidence_pdf import (
     build_evidence_binder_html,
     build_evidence_binder_pdf,
     has_reportlab_cjk_support,
+    merge_evidence_binder_pdf,
 )
 from .models import ClaimPacket, EligibilityAssessment, VoucherRecord
 from .orchestrator import RightsRecoveryAgent
@@ -37,15 +38,17 @@ DEFAULT_TRACKER_DB = Path("outputs/claims_tracker.db")
 
 
 class RightsHTTPServer(ThreadingHTTPServer):
-    """ThreadingHTTPServer carrying the local SQLite tracker database path."""
+    """ThreadingHTTPServer carrying the local SQLite tracker path and optional PDF merger override."""
 
     def __init__(
         self,
         server_address: Tuple[str, int],
         handler_cls: type[BaseHTTPRequestHandler],
         tracker_db_path: Path,
+        pdf_merger: Optional[Callable[[bytes, Sequence[bytes]], bytes]] = None,
     ) -> None:
         self.tracker_db_path = tracker_db_path
+        self.pdf_merger = pdf_merger
         super().__init__(server_address, handler_cls)
 
 
@@ -71,6 +74,7 @@ def _run_demo_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "result": result.to_dict(),
         "skipped_files": [],
+        "pdf_voucher_sources": {},
         "reportlab_cjk": has_reportlab_cjk_support(),
     }
 
@@ -85,13 +89,18 @@ def _run_uploads_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
 
     records: List[VoucherRecord] = []
     skipped: List[Dict[str, str]] = []
+    pdf_voucher_sources: Dict[str, List[str]] = {}
 
     for item in files:
         fname = str(item.get("name", "voucher.txt"))
         b64_data = str(item.get("content_b64", ""))
         try:
             raw_bytes = base64.b64decode(b64_data.encode("ascii"))
-            records.extend(parse_uploaded_file_bytes(fname, raw_bytes))
+            parsed = parse_uploaded_file_bytes(fname, raw_bytes)
+            records.extend(parsed)
+            if Path(fname).suffix.lower() == ".pdf":
+                for rec in parsed:
+                    pdf_voucher_sources.setdefault(rec.voucher_id, []).append(fname)
         except Exception as exc:
             skipped.append({"file": fname, "reason": str(exc)})
 
@@ -100,17 +109,41 @@ def _run_uploads_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "result": result.to_dict(),
         "skipped_files": skipped,
+        "pdf_voucher_sources": pdf_voucher_sources,
         "reportlab_cjk": has_reportlab_cjk_support(),
     }
 
 
-def _export_zip_payload(payload: Dict[str, Any]) -> bytes:
+def _decode_b64_list(items: Any) -> List[bytes]:
+    if not isinstance(items, list):
+        return []
+    decoded: List[bytes] = []
+    for entry in items:
+        raw_str = str(entry or "").strip()
+        if raw_str:
+            decoded.append(base64.b64decode(raw_str.encode("ascii")))
+    return decoded
+
+
+def _export_zip_payload(
+    payload: Dict[str, Any],
+    *,
+    pdf_merger: Optional[Callable[[bytes, Sequence[bytes]], bytes]] = None,
+) -> bytes:
     raw_records = payload.get("records", [])
     if not isinstance(raw_records, list) or not raw_records:
         raise ValueError("No voucher records provided for ZIP export.")
     language = str(payload.get("language", "auto")).strip().lower()
     as_of = _parse_date(str(payload.get("as_of", "")))
     edited_bodies: Dict[str, str] = dict(payload.get("edited_bodies", {}))
+
+    raw_att_map = payload.get("attachment_pdfs_by_voucher_b64", {})
+    attachments_by_voucher: Dict[str, List[bytes]] = {}
+    if isinstance(raw_att_map, dict):
+        for vid, b64_list in raw_att_map.items():
+            decoded = _decode_b64_list(b64_list)
+            if decoded:
+                attachments_by_voucher[str(vid)] = decoded
 
     records = records_from_dicts(raw_records)
     agent = RightsRecoveryAgent(as_of=as_of, language=language)
@@ -120,10 +153,20 @@ def _export_zip_payload(payload: Dict[str, Any]) -> bytes:
         if packet.voucher_id in edited_bodies:
             packet.body_markdown = str(edited_bodies[packet.voucher_id])
 
-    return build_claims_zip_bytes(result, include_pdf_binders=True, include_html_binders=True)
+    return build_claims_zip_bytes(
+        result,
+        include_pdf_binders=True,
+        include_html_binders=True,
+        attachment_pdfs_by_voucher=attachments_by_voucher,
+        pdf_merger=pdf_merger,
+    )
 
 
-def _export_binder_payload(payload: Dict[str, Any]) -> Tuple[bytes, str, str]:
+def _export_binder_payload(
+    payload: Dict[str, Any],
+    *,
+    pdf_merger: Optional[Callable[[bytes, Sequence[bytes]], bytes]] = None,
+) -> Tuple[bytes, str, str, Dict[str, str]]:
     fmt = str(payload.get("format", "html")).strip().lower()
     rec_dict = payload["record"]
     assess_dict = payload["assessment"]
@@ -134,10 +177,26 @@ def _export_binder_payload(payload: Dict[str, Any]) -> Tuple[bytes, str, str]:
     packet = ClaimPacket(**pkt_dict)
 
     if fmt == "pdf":
-        data = build_evidence_binder_pdf(record, assessment, packet)
-        return data, "application/pdf", f"{record.voucher_id}_binder.pdf"
+        cover_pdf = build_evidence_binder_pdf(record, assessment, packet)
+        attachments = _decode_b64_list(payload.get("attachment_pdfs_b64", []))
+        extra_headers: Dict[str, str] = {
+            "X-Rights-Pdf-Merged": "false",
+            "X-Rights-Pdf-Attachments": "0",
+        }
+        final_pdf = cover_pdf
+        if attachments:
+            merger = pdf_merger or merge_evidence_binder_pdf
+            try:
+                final_pdf = merger(cover_pdf, attachments)
+                extra_headers["X-Rights-Pdf-Merged"] = "true"
+                extra_headers["X-Rights-Pdf-Attachments"] = str(len(attachments))
+            except RuntimeError:
+                # Graceful fallback to cover-only PDF if optional pypdf is missing
+                final_pdf = cover_pdf
+        return final_pdf, "application/pdf", f"{record.voucher_id}_binder.pdf", extra_headers
+
     html_str = build_evidence_binder_html(record, assessment, packet)
-    return html_str.encode("utf-8"), "text/html; charset=utf-8", f"{record.voucher_id}_binder.html"
+    return html_str.encode("utf-8"), "text/html; charset=utf-8", f"{record.voucher_id}_binder.html", {}
 
 
 def _tracker_snapshot(
@@ -260,6 +319,7 @@ class RightsRequestHandler(BaseHTTPRequestHandler):
         content_type: str,
         status: int = HTTPStatus.OK,
         filename: str = "",
+        extra_headers: Optional[Dict[str, str]] = None,
     ) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
@@ -267,6 +327,9 @@ class RightsRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         if filename:
             self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
 
@@ -297,7 +360,7 @@ class RightsRequestHandler(BaseHTTPRequestHandler):
             self._send_json(
                 {
                     "status": "ok",
-                    "version": "0.8.0",
+                    "version": "0.8.1",
                     "reportlab_cjk": has_reportlab_cjk_support(),
                     "tracker_db": str(self.server.tracker_db_path),
                     "refusal_scenarios": REFUSAL_SCENARIOS,
@@ -335,7 +398,7 @@ class RightsRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(_run_uploads_payload(payload))
                 return
             if path == "/api/export-zip":
-                zip_bytes = _export_zip_payload(payload)
+                zip_bytes = _export_zip_payload(payload, pdf_merger=self.server.pdf_merger)
                 self._send_bytes(
                     zip_bytes,
                     "application/zip",
@@ -343,8 +406,10 @@ class RightsRequestHandler(BaseHTTPRequestHandler):
                 )
                 return
             if path == "/api/export-binder":
-                data, ctype, fname = _export_binder_payload(payload)
-                self._send_bytes(data, ctype, filename=fname)
+                data, ctype, fname, extra_headers = _export_binder_payload(
+                    payload, pdf_merger=self.server.pdf_merger
+                )
+                self._send_bytes(data, ctype, filename=fname, extra_headers=extra_headers)
                 return
             if path == "/api/tracker/sync":
                 self._send_json(_tracker_sync_payload(self.server.tracker_db_path, payload))
@@ -370,8 +435,9 @@ def create_server(
     host: str = "127.0.0.1",
     port: int = 8765,
     tracker_db: str | Path = DEFAULT_TRACKER_DB,
+    pdf_merger: Optional[Callable[[bytes, Sequence[bytes]], bytes]] = None,
 ) -> RightsHTTPServer:
-    return RightsHTTPServer((host, port), RightsRequestHandler, Path(tracker_db))
+    return RightsHTTPServer((host, port), RightsRequestHandler, Path(tracker_db), pdf_merger=pdf_merger)
 
 
 def main() -> None:

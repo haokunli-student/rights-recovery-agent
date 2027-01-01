@@ -1,4 +1,4 @@
-"""Pure-Python helpers for the local Streamlit UI (upload parsing & ZIP/PDF/HTML export)."""
+"""Pure-Python helpers for the local UIs (upload parsing & ZIP/PDF/HTML export with PDF attachment merging)."""
 
 from __future__ import annotations
 
@@ -7,9 +7,13 @@ import json
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import Callable, Dict, List, Optional, Sequence
 
-from .evidence_pdf import build_evidence_binder_html, build_evidence_binder_pdf
+from .evidence_pdf import (
+    build_evidence_binder_html,
+    build_evidence_binder_pdf,
+    merge_evidence_binder_pdf,
+)
 from .models import AgentRunResult, VoucherRecord
 from .parser import SUPPORTED_EXTENSIONS, parse_voucher_text, records_from_dicts
 from .pdf_adapter import extract_text_from_pdf
@@ -59,10 +63,18 @@ def build_claims_zip_bytes(
     *,
     include_pdf_binders: bool = True,
     include_html_binders: bool = True,
+    attachment_pdfs_by_voucher: Optional[Dict[str, Sequence[bytes]]] = None,
+    pdf_merger: Optional[Callable[[bytes, Sequence[bytes]], bytes]] = None,
 ) -> bytes:
-    """Package summary.md, reminders.ics, state.json, claims/*.md, and PDF/HTML evidence binders into a ZIP."""
+    """Package summary.md, reminders.ics, state.json, claims/*.md, and PDF/HTML evidence binders into a ZIP.
+
+    When `attachment_pdfs_by_voucher` provides original PDF bytes for a voucher_id, the generated
+    `claims/<voucher_id>_binder.pdf` automatically appends those original PDFs behind the claim letter.
+    """
     record_map = {r.voucher_id: r for r in result.records}
     assess_map = {a.voucher_id: a for a in result.assessments}
+    attachments_map = attachment_pdfs_by_voucher or {}
+    merger = pdf_merger or merge_evidence_binder_pdf
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -85,5 +97,12 @@ def build_claims_zip_bytes(
                     zf.writestr(f"claims/{packet.voucher_id}_binder.html", html_str)
                 if include_pdf_binders:
                     pdf_bytes = build_evidence_binder_pdf(rec, assess, packet)
+                    raw_attachments = list(attachments_map.get(packet.voucher_id, ()))
+                    if raw_attachments:
+                        try:
+                            pdf_bytes = merger(pdf_bytes, raw_attachments)
+                        except RuntimeError:
+                            # Graceful fallback to cover-only PDF if optional pypdf is unavailable
+                            pass
                     zf.writestr(f"claims/{packet.voucher_id}_binder.pdf", pdf_bytes)
     return buf.getvalue()

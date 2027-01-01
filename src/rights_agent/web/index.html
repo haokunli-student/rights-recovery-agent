@@ -320,9 +320,7 @@
     .panel-dark .panel-desc { color: #C8D6CE; }
 
     /* Form Controls inside Panels */
-    .form-group {
-      margin-bottom: 14px;
-    }
+    .form-group { margin-bottom: 14px; }
 
     .form-label {
       display: block;
@@ -763,6 +761,16 @@
       color: var(--ink-muted);
     }
 
+    .merged-chip {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      border: 1px solid #C6DAD0;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
     .authority-chip {
       font-size: 11.5px;
       padding: 2px 8px;
@@ -977,7 +985,7 @@
       <section class="hero-head">
         <div class="hero-kicker">PERSONAL CONSUMER RIGHTS · VERIFIED STATUTORY CITATIONS</div>
         <h1 id="heroTitle">把被遗忘的发票、车票与订单，转化为依法可追回的款项。</h1>
-        <p id="heroDesc">上传任意 PDF 发票、电子车票或订单文本，或直接一键运行内置高频场景。全部规则评估、真实中国法条核验与 PDF/HTML 证据合订本均在你的设备本地完成。</p>
+        <p id="heroDesc">上传任意 PDF 发票、电子车票或订单文本，或直接一键运行内置高频场景。上传的原始 PDF 将在导出证据合订本时自动物理合并在索赔函之后，全程本地离线运行。</p>
       </section>
 
       <section class="workbench">
@@ -986,7 +994,7 @@
           <div>
             <div class="panel-eyebrow">CHANNEL 01 · LOCAL DOCUMENT INGESTION</div>
             <h2 class="panel-title" id="upTitle">文件上传通道</h2>
-            <p class="panel-desc" id="upDesc">拖入电子发票、12306/航司行程单、顺丰快递单或 JSON 凭证，支持多文件批量解析。</p>
+            <p class="panel-desc" id="upDesc">拖入电子发票、12306/航司行程单、顺丰快递单或 JSON 凭证。上传的原始 PDF 在导出时自动合订进完整 PDF 证据本。</p>
 
             <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload files">
               <input id="fileInput" type="file" multiple accept=".pdf,.txt,.md,.json" hidden />
@@ -997,7 +1005,7 @@
               <div class="dropzone-main" id="dzMain">拖拽文件至此处，或点击选择本地文件</div>
               <div class="dropzone-sub" id="dzSub">所有文件仅在本机内存中解析，不上传任何第三方云端</div>
               <div class="format-tags">
-                <span class="format-tag">PDF 发票 / 车票</span>
+                <span class="format-tag">PDF 发票 / 车票（自动合订）</span>
                 <span class="format-tag">TXT / MD 订单文本</span>
                 <span class="format-tag">JSON 批量凭证</span>
               </div>
@@ -1256,7 +1264,7 @@
     </section>
 
     <footer class="footer-note">
-      <span>Rights Recovery Agent v0.8.0 · Local-First Consumer Rights Workbench</span>
+      <span>Rights Recovery Agent v0.8.1 · Local-First Consumer Rights Workbench</span>
       <span>本工具提供结构化规则核验与真实法条索引参考，不构成正式法律意见；所有函件与投诉均强制人工审批后方可导出发送。</span>
     </footer>
   </main>
@@ -1266,6 +1274,8 @@
       region: "cn",
       activeTab: "workbench",
       stagedFiles: [],
+      uploadedPdfB64ByName: {},
+      pdfVoucherSources: {},
       lastResult: null,
       editedBodies: {},
       trackerData: { claims: [], escalations: [] },
@@ -1303,9 +1313,9 @@
         tabTracker: "理赔进度追踪与 14 天超期升级",
         tabMoat: "拒赔反击与隐私脱敏",
         heroTitle: "把被遗忘的发票、车票与订单，转化为依法可追回的款项。",
-        heroDesc: "上传任意 PDF 发票、电子车票或订单文本，或直接一键运行内置高频场景。全部规则评估、真实中国法条核验与 PDF/HTML 证据合订本均在你的设备本地完成。",
+        heroDesc: "上传任意 PDF 发票、电子车票或订单文本，或直接一键运行内置高频场景。上传的原始 PDF 将在导出证据合订本时自动物理合并在索赔函之后，全程本地离线运行。",
         upTitle: "文件上传通道",
-        upDesc: "拖入电子发票、12306/航司行程单、顺丰快递单或 JSON 凭证，支持多文件批量解析。",
+        upDesc: "拖入电子发票、12306/航司行程单、顺丰快递单或 JSON 凭证。上传的原始 PDF 在导出时自动合订进完整 PDF 证据本。",
         dzMain: "拖拽文件至此处，或点击选择本地文件",
         dzSub: "所有文件仅在本机内存中解析，不上传任何第三方云端",
         btnRunUploadText: "解析已选文件并生成索赔材料",
@@ -1337,6 +1347,8 @@
         dlMd: "下载 .md 话术",
         dlHtml: "下载中文可打印 HTML",
         dlPdf: "下载 PDF 证据本",
+        dlPdfMerged: "下载合订 PDF（含原件）",
+        mergedChip: "已关联原始 PDF（自动合订）",
         trkHeroTitle: "理赔进度追踪与 14 天超期监管升级",
         trkHeroDesc: "所有案件状态保存在本机 SQLite 数据库中。一旦经营者拒绝理赔，或已提交超过设定天数（默认 14 天）仍未解决，系统自动分流并起草 12315 / 12305 / 12326 升级投诉函。",
         trkKpi1: "追踪中案件",
@@ -1366,9 +1378,9 @@
         tabTracker: "SQLite Tracker & 14-Day Escalations",
         tabMoat: "Refusal Counter-Attack & PII Redactor",
         heroTitle: "Turn forgotten tickets, invoices, and subscriptions into recoverable money.",
-        heroDesc: "Drop PDF invoices, e-tickets, or JSON vouchers — or trigger the one-click 8-scenario international suite. Everything runs locally on your machine.",
+        heroDesc: "Drop PDF invoices, e-tickets, or JSON vouchers — or trigger the one-click 8-scenario international suite. Uploaded original PDFs are automatically appended behind your claim letter into a single merged PDF binder.",
         upTitle: "Document Upload Channel",
-        upDesc: "Drag & drop PDF receipts, flight/rail confirmations, or structured JSON voucher files for batch evaluation.",
+        upDesc: "Drag & drop PDF receipts, flight/rail confirmations, or structured JSON voucher files. Original PDFs merge into exported PDF binders automatically.",
         dzMain: "Drop files here, or click to browse local files",
         dzSub: "Files are parsed strictly in local memory and never leave your machine",
         btnRunUploadText: "Parse Uploaded Files & Generate Claims",
@@ -1400,6 +1412,8 @@
         dlMd: "Download .md",
         dlHtml: "Printable HTML",
         dlPdf: "PDF Binder",
+        dlPdfMerged: "Merged PDF (with Original)",
+        mergedChip: "Original PDF Attached",
         trkHeroTitle: "Claim Lifecycle Tracker & 14-Day Overdue Escalations",
         trkHeroDesc: "Persisted locally in SQLite. Rejected claims or claims left unresolved past the overdue threshold automatically generate formal escalation letters (MTV, ECC-Net, US DOT, 12315).",
         trkKpi1: "Tracked Claims",
@@ -1440,6 +1454,22 @@
 
     function clearNotice() {
       $("statusNotice").className = "notice";
+    }
+
+    function getAttachmentPdfsForVoucher(voucherId) {
+      const filenames = state.pdfVoucherSources[voucherId] || [];
+      return filenames
+        .map((fname) => state.uploadedPdfB64ByName[fname])
+        .filter((b64) => Boolean(b64));
+    }
+
+    function buildAttachmentPdfMapForZip() {
+      const out = {};
+      for (const [vid, fnames] of Object.entries(state.pdfVoucherSources || {})) {
+        const list = fnames.map((fn) => state.uploadedPdfB64ByName[fn]).filter(Boolean);
+        if (list.length) out[vid] = list;
+      }
+      return out;
     }
 
     function switchTab(tab) {
@@ -1630,6 +1660,10 @@
             pkt.estimated_recovery > 0
               ? `${pkt.currency} ${Number(pkt.estimated_recovery).toFixed(2)}`
               : state.region === "cn" ? "提醒" : "Alert";
+          const hasOrigPdf = getAttachmentPdfsForVoucher(pkt.voucher_id).length > 0;
+          const mergedChipHtml = hasOrigPdf
+            ? `<span class="merged-chip">${escapeHtml(t.mergedChip)}</span>`
+            : "";
 
           const lawsHtml =
             pkt.legal_citations && pkt.legal_citations.length
@@ -1650,6 +1684,7 @@
                 <div class="claim-header-left">
                   <span class="lang-chip">${escapeHtml(pkt.language.toUpperCase())}</span>
                   <span class="mono" style="font-size:12px;color:var(--ink-muted);">${escapeHtml(pkt.voucher_id)}</span>
+                  ${mergedChipHtml}
                   <span class="claim-subject">${escapeHtml(pkt.subject)}</span>
                 </div>
                 <span class="claim-amount">${escapeHtml(amountStr)}</span>
@@ -1665,7 +1700,7 @@
                   <div class="claim-actions">
                     <button type="button" class="btn btn-outline act-md" data-vid="${escapeHtml(pkt.voucher_id)}" disabled>${escapeHtml(t.dlMd)}</button>
                     <button type="button" class="btn btn-outline act-html" data-vid="${escapeHtml(pkt.voucher_id)}" disabled>${escapeHtml(t.dlHtml)}</button>
-                    <button type="button" class="btn btn-outline act-pdf" data-vid="${escapeHtml(pkt.voucher_id)}" disabled>${escapeHtml(t.dlPdf)}</button>
+                    <button type="button" class="btn btn-outline act-pdf" data-vid="${escapeHtml(pkt.voucher_id)}" disabled>${escapeHtml(hasOrigPdf ? t.dlPdfMerged : t.dlPdf)}</button>
                   </div>
                 </div>
               </div>
@@ -1699,19 +1734,34 @@
             const vid = btn.dataset.vid;
             const pkt = { ...result.claim_packets.find((p) => p.voucher_id === vid) };
             pkt.body_markdown = state.editedBodies[vid] ?? pkt.body_markdown;
+            const reqPayload = {
+              format: fmt,
+              record: recMap[vid],
+              assessment: assessMap[vid],
+              packet: pkt,
+            };
+            if (fmt === "pdf") {
+              const attB64 = getAttachmentPdfsForVoucher(vid);
+              if (attB64.length) reqPayload.attachment_pdfs_b64 = attB64;
+            }
             try {
               const resp = await fetch("/api/export-binder", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  format: fmt,
-                  record: recMap[vid],
-                  assessment: assessMap[vid],
-                  packet: pkt,
-                }),
+                body: JSON.stringify(reqPayload),
               });
               if (!resp.ok) throw new Error(await resp.text());
+              const mergedFlag = resp.headers.get("X-Rights-Pdf-Merged");
+              const attCount = resp.headers.get("X-Rights-Pdf-Attachments");
               downloadBlob(await resp.blob(), `${vid}_binder.${fmt}`);
+              if (fmt === "pdf" && mergedFlag === "true") {
+                showNotice(
+                  state.region === "cn"
+                    ? `已自动将 ${attCount} 份原始 PDF 发票/车票物理合并在索赔函后，导出为 ${vid}_binder.pdf。`
+                    : `Merged ${attCount} original PDF attachment(s) behind claim letter into ${vid}_binder.pdf.`,
+                  "info"
+                );
+              }
             } catch (err) {
               showNotice(`导出失败：${err.message}`, "warn");
             }
@@ -2086,6 +2136,7 @@
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.error || "Request failed");
         state.editedBodies = {};
+        state.pdfVoucherSources = {};
         renderResult(data.result);
         $("resultsSection").scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (err) {
@@ -2104,6 +2155,12 @@
         const encoded = await Promise.all(
           state.stagedFiles.map(async (f) => ({ name: f.name, content_b64: await fileToBase64(f) }))
         );
+        state.uploadedPdfB64ByName = {};
+        for (const item of encoded) {
+          if (item.name.toLowerCase().endsWith(".pdf")) {
+            state.uploadedPdfB64ByName[item.name] = item.content_b64;
+          }
+        }
         const resp = await fetch("/api/evaluate-uploads", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -2123,6 +2180,7 @@
           );
         }
         state.editedBodies = {};
+        state.pdfVoucherSources = data.pdf_voucher_sources || {};
         renderResult(data.result);
         $("resultsSection").scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (err) {
@@ -2210,6 +2268,7 @@
             as_of: $("inpDate").value,
             language: $("selLang").value,
             edited_bodies: state.editedBodies,
+            attachment_pdfs_by_voucher_b64: buildAttachmentPdfMapForZip(),
           }),
         });
         if (!resp.ok) throw new Error(await resp.text());
