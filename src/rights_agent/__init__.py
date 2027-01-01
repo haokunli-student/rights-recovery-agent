@@ -19,6 +19,13 @@ from .models import (
     VerificationResult,
     VoucherRecord,
 )
+from .ocr_adapter import (
+    IMAGE_EXTENSIONS,
+    OcrDependencyError,
+    extract_text_from_image_bytes,
+    extract_text_from_image_file,
+    has_local_ocr_support,
+)
 from .orchestrator import RightsRecoveryAgent
 from .parser import (
     DirectoryScanResult,
@@ -43,10 +50,12 @@ __all__ = [
     "DirectoryScanResult",
     "EligibilityAssessment",
     "EscalationLetter",
+    "IMAGE_EXTENSIONS",
     "ImapVoucherScanner",
     "LegalCitation",
     "LiveVerificationService",
     "MultimodalVoucherAdapter",
+    "OcrDependencyError",
     "PdfDependencyError",
     "REFUSAL_SCENARIOS",
     "RebuttalPlaybook",
@@ -57,10 +66,13 @@ __all__ = [
     "build_evidence_binder_html",
     "build_evidence_binder_pdf",
     "contains_cjk",
+    "extract_text_from_image_bytes",
+    "extract_text_from_image_file",
     "extract_text_from_pdf",
     "format_cn_legal_basis",
     "generate_refusal_rebuttal",
     "get_cn_legal_citations",
+    "has_local_ocr_support",
     "has_reportlab_cjk_support",
     "load_cn_demo_vouchers",
     "load_demo_vouchers",

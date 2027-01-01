@@ -207,7 +207,6 @@ def evaluate_eu261(record: VoucherRecord, as_of: date) -> EligibilityAssessment:
             required_evidence=cn_evidence,
         )
 
-    # EU261 or UK261
     is_uk = regime == "UK261"
     currency = "GBP" if is_uk else "EUR"
     rule_prefix = "UK261" if is_uk else "EU261"
@@ -301,7 +300,6 @@ def evaluate_rail_delay(record: VoucherRecord, as_of: date) -> EligibilityAssess
     is_cn_rail = record.currency.upper() in ("CNY", "RMB") or any(k in provider_low for k in _CN_RAIL_HINTS)
     event_dt = _parse_iso_date(record.event_date)
 
-    # Mainland China 12306 rule: train cancellation or departure delay allows fee-free full refund
     if is_cn_rail:
         rule_name = "中国铁路 12306 晚点/停运免手续费退票规则"
         deadline_dt = event_dt + timedelta(days=30)
@@ -439,7 +437,7 @@ def evaluate_cn_express(record: VoucherRecord, as_of: date) -> EligibilityAssess
     """Evaluate Mainland China express/courier claims (SF/JD/ZTO/YTO/EMS overtime, loss, or damage -> 12305)."""
     event_dt = _parse_iso_date(record.event_date)
     deadline_dt = event_dt + timedelta(days=30)
-    issue_type = str(record.metadata.get("issue_type", "delay")).lower()  # delay | lost | damaged
+    issue_type = str(record.metadata.get("issue_type", "delay")).lower()
     overdue_hours = float(record.metadata.get("overdue_hours", 0))
     insured_value = float(record.metadata.get("insured_value", 0.0))
     shipping_fee = float(record.metadata.get("shipping_fee", record.paid_amount))
@@ -488,7 +486,6 @@ def evaluate_cn_express(record: VoucherRecord, as_of: date) -> EligibilityAssess
             required_evidence=evidence,
         )
 
-    # Delay / promised delivery time missed
     if overdue_hours >= 1:
         recovery = round(shipping_fee, 2)
         return EligibilityAssessment(
@@ -525,7 +522,7 @@ def evaluate_cn_delivery(record: VoucherRecord, as_of: date) -> EligibilityAsses
     """Evaluate Mainland China food delivery claims (美团/饿了么 overtime or food-safety Law Art. 148)."""
     event_dt = _parse_iso_date(record.event_date)
     deadline_dt = event_dt + timedelta(days=15)
-    issue_type = str(record.metadata.get("issue_type", "overtime")).lower()  # overtime | food_safety
+    issue_type = str(record.metadata.get("issue_type", "overtime")).lower()
     delay_min = int(record.metadata.get("delay_minutes", 0))
     rule_name = "国内即时配送超时 / 食品安全维权（美团/饿了么 / 《食品安全法》第148条）"
 
@@ -567,7 +564,6 @@ def evaluate_cn_delivery(record: VoucherRecord, as_of: date) -> EligibilityAsses
         )
 
     if delay_min >= 10:
-        # Typical 准时宝 tier: 10-20m -> ~20%, 20-30m -> ~40%, >=30m -> ~60%
         rate = 0.60 if delay_min >= 30 else (0.40 if delay_min >= 20 else 0.20)
         recovery = round(record.paid_amount * rate, 2)
         return EligibilityAssessment(
@@ -663,17 +659,57 @@ def evaluate_commuter_pass(record: VoucherRecord, as_of: date) -> EligibilityAss
 
 
 def evaluate_price_protection(record: VoucherRecord, as_of: date) -> EligibilityAssessment:
+    """Evaluate E-Commerce Price Protection (保价) OR China 7-Day No-Reason Return (7天无理由退货)."""
     purchase_dt = _parse_iso_date(record.event_date)
     window_days = int(record.metadata.get("protection_window_days", 7))
     deadline_dt = purchase_dt + timedelta(days=window_days)
     current_price = record.metadata.get("current_price")
+    has_7d_return = bool(record.metadata.get("no_reason_return_7d", False))
+    is_cn = record.currency.upper() in ("CNY", "RMB")
 
     evidence = [
-        "原始订单号 / 购物发票截图" if record.currency.upper() in ("CNY", "RMB") else "Original order invoice / order number",
+        "原始订单号 / 购物凭证截图" if is_cn else "Original order invoice / order number",
         "同款同规格商品当前降价页面截图（含时间戳）"
-        if record.currency.upper() in ("CNY", "RMB")
+        if is_cn
         else "Timestamped screenshot of the lower current listing price (same SKU)",
     ]
+
+    # Check China 7-Day No-Reason Return when order explicitly carries "7天无理由退货" and no price drop is claimed
+    if current_price is None and has_7d_return:
+        return_deadline = purchase_dt + timedelta(days=7)
+        return_evidence = [
+            "平台订单详情截图（含订单号、实付金额与「7天无理由退货」服务保障标识）",
+            "付款流水 / 微信或支付宝交易单号截图",
+            "商品完好未使用或未激活的说明/截图",
+        ]
+        if as_of > return_deadline:
+            return EligibilityAssessment(
+                voucher_id=record.voucher_id,
+                eligible=False,
+                rule_code="CN_7D_RETURN_EXPIRED",
+                rule_name="中国网购 7 天无理由退货（《消法》第25条）",
+                estimated_recovery=0.0,
+                currency=record.currency,
+                confidence="high",
+                deadline_date=return_deadline.isoformat(),
+                reasoning=f"7 天无理由退货参考期限（{return_deadline.isoformat()}）已过。",
+                required_evidence=return_evidence,
+            )
+        return EligibilityAssessment(
+            voucher_id=record.voucher_id,
+            eligible=True,
+            rule_code="CN_7D_NO_REASON_RETURN",
+            rule_name="中国网购 7 天无理由退货（《消法》第25条）",
+            estimated_recovery=round(record.paid_amount, 2),
+            currency=record.currency,
+            confidence="high",
+            deadline_date=return_deadline.isoformat(),
+            reasoning=(
+                f"订单明确载有「7天无理由退货」服务保障，且在 7 日退货窗口内（截止 {return_deadline.isoformat()}），"
+                f"依据《中华人民共和国消费者权益保护法》第二十五条可申请全额退货退款 {record.currency} {record.paid_amount:.2f}。"
+            ),
+            required_evidence=return_evidence,
+        )
 
     if current_price is None:
         return EligibilityAssessment(
@@ -730,7 +766,7 @@ def evaluate_price_protection(record: VoucherRecord, as_of: date) -> Eligibility
         deadline_date=deadline_dt.isoformat(),
         reasoning=(
             f"商品在 {window_days} 天保价期内降价 {record.currency} {diff:.2f}（截止 {deadline_dt.isoformat()}）。"
-            if record.currency.upper() in ("CNY", "RMB")
+            if is_cn
             else f"Price dropped by {record.currency} {diff:.2f} within the {window_days}-day protection window (deadline {deadline_dt.isoformat()})."
         ),
         required_evidence=evidence,

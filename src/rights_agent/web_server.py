@@ -1,4 +1,4 @@
-"""Zero-dependency local HTTP server serving the editorial HTML frontend, SQLite tracker, PII redaction, rebuttal, & PDF-merging APIs."""
+"""Zero-dependency local HTTP server serving the editorial HTML frontend, SQLite tracker, OCR/PDF/JPG uploads, & export APIs."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from .evidence_pdf import (
     merge_evidence_binder_pdf,
 )
 from .models import ClaimPacket, EligibilityAssessment, VoucherRecord
+from .ocr_adapter import has_local_ocr_support
 from .orchestrator import RightsRecoveryAgent
 from .parser import (
     load_cn_demo_vouchers,
@@ -38,7 +39,7 @@ DEFAULT_TRACKER_DB = Path("outputs/claims_tracker.db")
 
 
 class RightsHTTPServer(ThreadingHTTPServer):
-    """ThreadingHTTPServer carrying the local SQLite tracker path and optional PDF merger override."""
+    """ThreadingHTTPServer carrying the local SQLite tracker path and optional test overrides."""
 
     def __init__(
         self,
@@ -46,9 +47,11 @@ class RightsHTTPServer(ThreadingHTTPServer):
         handler_cls: type[BaseHTTPRequestHandler],
         tracker_db_path: Path,
         pdf_merger: Optional[Callable[[bytes, Sequence[bytes]], bytes]] = None,
+        ocr_fn: Optional[Callable[[bytes], str]] = None,
     ) -> None:
         self.tracker_db_path = tracker_db_path
         self.pdf_merger = pdf_merger
+        self.ocr_fn = ocr_fn
         super().__init__(server_address, handler_cls)
 
 
@@ -76,10 +79,15 @@ def _run_demo_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         "skipped_files": [],
         "pdf_voucher_sources": {},
         "reportlab_cjk": has_reportlab_cjk_support(),
+        "local_ocr": has_local_ocr_support(),
     }
 
 
-def _run_uploads_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+def _run_uploads_payload(
+    payload: Dict[str, Any],
+    *,
+    ocr_fn: Optional[Callable[[bytes], str]] = None,
+) -> Dict[str, Any]:
     files = payload.get("files", [])
     if not isinstance(files, list) or not files:
         raise ValueError("No files provided.")
@@ -96,7 +104,7 @@ def _run_uploads_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         b64_data = str(item.get("content_b64", ""))
         try:
             raw_bytes = base64.b64decode(b64_data.encode("ascii"))
-            parsed = parse_uploaded_file_bytes(fname, raw_bytes)
+            parsed = parse_uploaded_file_bytes(fname, raw_bytes, ocr_fn=ocr_fn)
             records.extend(parsed)
             if Path(fname).suffix.lower() == ".pdf":
                 for rec in parsed:
@@ -111,6 +119,7 @@ def _run_uploads_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         "skipped_files": skipped,
         "pdf_voucher_sources": pdf_voucher_sources,
         "reportlab_cjk": has_reportlab_cjk_support(),
+        "local_ocr": has_local_ocr_support(),
     }
 
 
@@ -191,7 +200,6 @@ def _export_binder_payload(
                 extra_headers["X-Rights-Pdf-Merged"] = "true"
                 extra_headers["X-Rights-Pdf-Attachments"] = str(len(attachments))
             except RuntimeError:
-                # Graceful fallback to cover-only PDF if optional pypdf is missing
                 final_pdf = cover_pdf
         return final_pdf, "application/pdf", f"{record.voucher_id}_binder.pdf", extra_headers
 
@@ -360,8 +368,9 @@ class RightsRequestHandler(BaseHTTPRequestHandler):
             self._send_json(
                 {
                     "status": "ok",
-                    "version": "0.8.1",
+                    "version": "0.8.2",
                     "reportlab_cjk": has_reportlab_cjk_support(),
+                    "local_ocr": has_local_ocr_support(),
                     "tracker_db": str(self.server.tracker_db_path),
                     "refusal_scenarios": REFUSAL_SCENARIOS,
                 }
@@ -395,7 +404,7 @@ class RightsRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(_run_demo_payload(payload))
                 return
             if path == "/api/evaluate-uploads":
-                self._send_json(_run_uploads_payload(payload))
+                self._send_json(_run_uploads_payload(payload, ocr_fn=self.server.ocr_fn))
                 return
             if path == "/api/export-zip":
                 zip_bytes = _export_zip_payload(payload, pdf_merger=self.server.pdf_merger)
@@ -436,8 +445,15 @@ def create_server(
     port: int = 8765,
     tracker_db: str | Path = DEFAULT_TRACKER_DB,
     pdf_merger: Optional[Callable[[bytes, Sequence[bytes]], bytes]] = None,
+    ocr_fn: Optional[Callable[[bytes], str]] = None,
 ) -> RightsHTTPServer:
-    return RightsHTTPServer((host, port), RightsRequestHandler, Path(tracker_db), pdf_merger=pdf_merger)
+    return RightsHTTPServer(
+        (host, port),
+        RightsRequestHandler,
+        Path(tracker_db),
+        pdf_merger=pdf_merger,
+        ocr_fn=ocr_fn,
+    )
 
 
 def main() -> None:

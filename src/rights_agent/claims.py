@@ -134,6 +134,33 @@ def _build_zh_packet(
         )
         return subject, body, citation_dicts
 
+    if assessment.rule_code == "CN_7D_NO_REASON_RETURN":
+        subject = (
+            f"【7天无理由退货退款申请】{record.provider} - {record.item_name} "
+            f"（订单 {ref_id}，退还 {assessment.currency} {assessment.estimated_recovery:.2f}）"
+        )
+        body = "\n".join(
+            [
+                f"您好，{record.provider} 客服：",
+                "",
+                f"本人于 `{record.event_date}` 购买了 **{record.item_name}**（订单号：`{ref_id}`，"
+                f"实付 **{assessment.currency} {record.paid_amount:.2f}**）。",
+                f"该订单明确享有「7天无理由退货」服务保障，目前处于 7 日退货期内（截止 `{assessment.deadline_date}`）。",
+                "",
+                "依据《中华人民共和国消费者权益保护法》第二十五条及第十六条，特申请依法办理七日无理由退货并原路全额退款，"
+                "烦请尽快审核通过，感谢配合！",
+                "",
+                legal_block,
+                "",
+                "---",
+                "### 提交前证据核对清单",
+                evidence_lines,
+                "",
+                "> **人工审批护栏：** `approval_required=True`, `approved=False`。请核对订单号与商品完好状态后再发送给客服。",
+            ]
+        )
+        return subject, body, citation_dicts
+
     if assessment.rule_code == "PP_ELIGIBLE":
         subject = (
             f"【保价差额申请】订单 {ref_id} - {record.item_name} "
