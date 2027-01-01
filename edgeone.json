@@ -1,0 +1,1 @@
+{"buildCommand":"mkdir -p public && cp src/rights_agent/web/index.html public/index.html && rm -rf cloud-functions/rights_agent && cp -r src/rights_agent cloud-functions/rights_agent && find cloud-functions/rights_agent -name __pycache__ -type d -prune -exec rm -rf {} + ; true","cloudFunctions":{"python":{"includeFiles":["src/**"],"maxDuration":120}},"outputDirectory":"public"}

@@ -1862,5 +1862,106 @@
       loadTracker();
     }
   </script>
+  <script>
+    // Cloud (EdgeOne Pages) support. Inert for the local server: the local
+    // backend never returns 401 and localhost wording is left untouched.
+    (function () {
+      var PW_KEY = "rights_access_password";
+      var origFetch = window.fetch.bind(window);
+
+      function withPassword(init, password) {
+        var next = Object.assign({}, init || {});
+        var headers = new Headers(next.headers || {});
+        if (password) headers.set("X-Access-Password", password);
+        next.headers = headers;
+        return next;
+      }
+
+      window.fetch = async function (input, init) {
+        var url = typeof input === "string" ? input : (input && input.url) || "";
+        if (url.indexOf("/api/") === -1) return origFetch(input, init);
+        var saved = sessionStorage.getItem(PW_KEY) || "";
+        var resp = await origFetch(input, withPassword(init, saved));
+        if (resp.status !== 401) return resp;
+        var entered = window.prompt("该站点已设置访问密码，请输入：");
+        if (!entered) return resp;
+        sessionStorage.setItem(PW_KEY, entered);
+        resp = await origFetch(input, withPassword(init, entered));
+        if (resp.status === 401) sessionStorage.removeItem(PW_KEY);
+        return resp;
+      };
+
+      var host = window.location.hostname;
+      var isLocal = host === "localhost" || host === "127.0.0.1" || host === "" ||
+        window.location.protocol === "file:";
+      if (isLocal) return;
+
+      // Cloud wording: local-only claims do not hold on the hosted version.
+      var REPLACEMENTS = [
+        ["所有截图与发票仅在本机内存中通过本地 OCR 解析，绝不上传任何云端",
+         "云端解析：截图与发票将上传至服务器处理，请勿上传无关的敏感文件"],
+        ["All screenshots and PDFs are parsed locally with offline OCR and never leave your machine",
+         "Cloud parsing: screenshots and PDFs are uploaded to the server for processing"],
+        ["所有案件状态保存在本机 SQLite 数据库中",
+         "案件状态保存在云端临时存储中，不保证持久，冷启动后可能清空"],
+        ["Persisted locally in SQLite",
+         "Stored in ephemeral cloud storage (may be cleared on cold start)"],
+        ["同步至本地理赔追踪库 (SQLite)", "同步至云端理赔台账（不保证持久）"],
+        ["Sync to Local Tracker (SQLite)", "Sync to Cloud Tracker (ephemeral)"],
+        ["本地 SQLite 追踪库暂无案件", "云端台账暂无案件"],
+        ["至本地 SQLite 追踪库", "至云端台账（不保证持久）"],
+        ["同时提供本地敏感信息脱敏工具", "同时提供敏感信息脱敏工具（文本将发送至服务器处理）"],
+        ["映射仅暂存本机内存", "映射仅暂存浏览器内存"],
+        ["JPG / PNG 截图（本地 OCR）", "JPG / PNG 截图（云端 OCR）"],
+        ["本地理赔进度台账", "云端理赔进度台账（不保证持久）"],
+        ["Local Claim Tracking Ledger", "Cloud Claim Tracking Ledger (ephemeral)"],
+        ["拒赔反击剧本与本地可逆隐私脱敏", "拒赔反击剧本与可逆隐私脱敏"],
+        ["本地可逆隐私脱敏器", "可逆隐私脱敏器"],
+        ["本地离线运行", "云端运行"],
+        ["100% Local", "Cloud"],
+        ["本地一键脱敏", "一键脱敏"],
+        ["按本地映射无损还原", "按映射无损还原"],
+        ["点击选择本地文件", "点击选择文件"],
+        ["click to browse local files", "click to browse files"]
+      ];
+
+      var applying = false;
+      function applyCloudWording() {
+        if (applying) return;
+        applying = true;
+        try {
+          var walker = document.createTreeWalker(
+            document.body, NodeFilter.SHOW_TEXT, {
+              acceptNode: function (node) {
+                var tag = node.parentNode && node.parentNode.tagName;
+                return (tag === "SCRIPT" || tag === "STYLE")
+                  ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+              }
+            });
+          var nodes = [];
+          while (walker.nextNode()) nodes.push(walker.currentNode);
+          nodes.forEach(function (node) {
+            var text = node.nodeValue;
+            var next = text;
+            REPLACEMENTS.forEach(function (pair) {
+              if (next.indexOf(pair[0]) !== -1) next = next.split(pair[0]).join(pair[1]);
+            });
+            if (next !== text) node.nodeValue = next;
+          });
+        } finally {
+          applying = false;
+        }
+      }
+
+      applyCloudWording();
+      // The initial tracker load ran before this wrapper existed; retry it
+      // through the wrapper so a password prompt appears if one is required.
+      var refreshBtn = document.getElementById("btnRefreshTracker");
+      if (refreshBtn) refreshBtn.click();
+      // Re-apply after i18n re-renders / dynamic notices.
+      new MutationObserver(function () { applyCloudWording(); })
+        .observe(document.body, { childList: true, subtree: true, characterData: true });
+    })();
+  </script>
 </body>
 </html>

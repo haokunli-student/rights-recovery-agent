@@ -1,0 +1,13 @@
+# EdgeOne Pages Python Cloud Functions dependencies (Python 3.10).
+# Core logic is zero-dependency; these only enable OCR / PDF features.
+# All are optional at runtime: if installation fails or a package is
+# unavailable, the API degrades with per-file error messages instead of
+# crashing (see rights_agent.ocr_adapter / pdf_adapter).
+# NOTE: rapidocr-onnxruntime + onnxruntime are large; the free plan code
+# package limit is 128 MB including dependencies. If the build exceeds it,
+# remove the two OCR lines -- screenshot OCR will then report a clear
+# "OCR unavailable" error while text/PDF/JSON parsing keeps working.
+rapidocr-onnxruntime>=1.3.0
+pillow>=10.0
+pypdf>=5.0
+reportlab>=4.0
