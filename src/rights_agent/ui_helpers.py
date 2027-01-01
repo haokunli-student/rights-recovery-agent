@@ -18,7 +18,9 @@ from .evidence_pdf import (
 from .models import AgentRunResult, VoucherRecord
 from .privacy import redact_pii
 from .ocr_adapter import IMAGE_EXTENSIONS, extract_text_from_image_bytes
-from .parser import SUPPORTED_EXTENSIONS, parse_voucher_text, records_from_dicts
+from .parser import (SUPPORTED_EXTENSIONS, decode_text_bytes, extract_text_from_eml,
+    extract_text_from_html, extract_text_from_xml, parse_voucher_text,
+    records_from_csv_text, records_from_dicts, records_from_xlsx_bytes)
 from .pdf_adapter import extract_text_from_pdf
 
 
@@ -68,7 +70,17 @@ def parse_uploaded_file_bytes(
             raise ValueError(f"No text recognized in image: {filename}")
         return [parse_voucher_text(extracted_text, voucher_id=path.stem.upper())]
 
-    text = data.decode("utf-8", errors="replace")
+    if suffix in (".csv", ".tsv"):
+        return records_from_csv_text(decode_text_bytes(data), path.stem.upper())
+    if suffix == ".xlsx":
+        return records_from_xlsx_bytes(data, path.stem.upper())
+    if suffix in (".html", ".htm"):
+        return [parse_voucher_text(extract_text_from_html(decode_text_bytes(data)), voucher_id=path.stem.upper())]
+    if suffix == ".xml":
+        return [parse_voucher_text(extract_text_from_xml(decode_text_bytes(data)), voucher_id=path.stem.upper())]
+    if suffix == ".eml":
+        return [parse_voucher_text(extract_text_from_eml(data), voucher_id=path.stem.upper())]
+    text = decode_text_bytes(data)
     return [parse_voucher_text(text, voucher_id=path.stem.upper())]
 
 

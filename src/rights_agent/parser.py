@@ -12,7 +12,7 @@ from .models import VoucherRecord
 from .ocr_adapter import IMAGE_EXTENSIONS, extract_text_from_image_file
 from .pdf_adapter import extract_text_from_pdf
 
-SUPPORTED_EXTENSIONS = {".json", ".txt", ".md", ".pdf"} | IMAGE_EXTENSIONS
+SUPPORTED_EXTENSIONS = {".json", ".txt", ".md", ".pdf", ".csv", ".tsv", ".xlsx", ".xml", ".html", ".htm", ".eml"} | IMAGE_EXTENSIONS
 
 
 @dataclass
@@ -437,6 +437,155 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
     )
 
 
+# --- Multi-format ingestion (CSV/XLSX/XML/HTML/EML order exports) ---
+def decode_text_bytes(data: bytes) -> str:
+    """Decode order-export bytes: UTF-8 (BOM ok) with GB18030 fallback (CN Excel/CSV exports)."""
+    for enc in ("utf-8-sig", "utf-8", "gb18030"):
+        try:
+            return data.decode(enc)
+        except (UnicodeDecodeError, LookupError):
+            continue
+    return data.decode("utf-8", errors="replace")
+
+_DATE_COLS = ("date","日期","时间","data","交易时间","下单时间","订单时间","付款时间","created")
+_AMOUNT_COLS = ("amount","金额","实付","实付款","paid","total","合计","应付","cena","支出","交易金额","订单金额","price","价")
+_DESC_COLS = ("description","描述","商品","produkt","item","摘要","商户","provider","店铺","商家","名称","title","备注","counterparty","对方")
+_ID_COLS = ("订单号","order","nr_zamowienia","交易单号","订单编号","id","流水号","reference")
+
+def _norm_date(raw: str) -> str:
+    raw = (raw or "").strip()
+    m = re.search(r"(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})", raw)
+    if m: return f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+    m = re.search(r"(\d{1,2})\.(\d{1,2})\.(\d{4})", raw)
+    if m: return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+    m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", raw)
+    if m: return f"{m.group(3)}-{int(m.group(1)):02d}-{int(m.group(2)):02d}"
+    return ""
+
+def _cell_amount(raw: str) -> float | None:
+    t = (raw or "").strip().replace("¥","").replace("￥","").replace("$","").replace("€","").replace("元","")
+    neg = t.startswith("-") or t.startswith("(") or t.upper().endswith("DR")
+    t = re.sub(r"[^\d.,-]", "", t).strip("-")
+    if not t or not any(c.isdigit() for c in t): return None
+    try: v = _parse_amount_str(t)
+    except ValueError: return None
+    return -abs(v) if neg else v
+
+def records_from_table_rows(rows: list[list[str]], source_id: str) -> list[VoucherRecord]:
+    """Turn CSV/XLSX order-export or bank-statement rows into vouchers (one per expense row)."""
+    rows = [[("" if c is None else str(c)).strip() for c in r] for r in rows if any(str(c).strip() for c in r)]
+    if len(rows) < 2: raise ValueError("table has no data rows")
+    header = [h.lower() for h in rows[0]]
+    def find(cols):
+        for i,h in enumerate(header):
+            if any(c in h for c in cols): return i
+        return None
+    di, ai, si, ii = find(_DATE_COLS), find(_AMOUNT_COLS), find(_DESC_COLS), find(_ID_COLS)
+    if ai is None:
+        raise ValueError("no amount column found in table header: " + ",".join(rows[0]))
+    records = []
+    for n, row in enumerate(rows[1:1001], 1):
+        def cell(i): return row[i] if i is not None and i < len(row) else ""
+        amt = _cell_amount(cell(ai))
+        if amt is None or amt == 0: continue
+        desc = cell(si) or " ".join(c for c in row if c)
+        if re.search(r"opening balance|期初余额|账户余额", desc, re.I): continue
+        if amt > 0 and di is not None and re.search(r"payroll|salary|工资|收入|credit|入账|退款到账", desc, re.I):
+            continue  # bank-statement income rows are not recoverable expenses
+        text = " ".join(c for c in row if c)
+        rec = parse_voucher_text(text, voucher_id=cell(ii) or f"{source_id}-{n}")
+        rec.paid_amount = abs(amt)
+        d = _norm_date(cell(di)) or _norm_date(text)
+        if d: rec.event_date = d
+        if desc and (not rec.item_name or rec.item_name in ("Unknown item","未知商品")):
+            rec.item_name = desc[:80]
+        if re.search(r"[\u4e00-\u9fff]", text) and rec.currency == "EUR":
+            rec.currency = "CNY"
+        rec.metadata = {**(rec.metadata or {}), "source": "table_row"}
+        records.append(rec)
+    if not records: raise ValueError("no expense rows parsed from table")
+    return records
+
+def records_from_csv_text(text: str, source_id: str) -> list[VoucherRecord]:
+    import csv as _csv, io as _io
+    sample = text[:4096]
+    try: dialect = _csv.Sniffer().sniff(sample, delimiters=",;\t|")
+    except _csv.Error: dialect = _csv.excel
+    rows = list(_csv.reader(_io.StringIO(text), dialect))
+    return records_from_table_rows(rows, source_id)
+
+def records_from_xlsx_bytes(data: bytes, source_id: str) -> list[VoucherRecord]:
+    """Zero-dependency XLSX reader (zip + sheet XML); first sheet only, size-capped."""
+    import io as _io, zipfile as _zip
+    import xml.etree.ElementTree as _ET
+    if len(data) > 20_000_000: raise ValueError("xlsx too large")
+    zf = _zip.ZipFile(_io.BytesIO(data))
+    names = zf.namelist()
+    shared = []
+    if "xl/sharedStrings.xml" in names:
+        root = _ET.fromstring(zf.read("xl/sharedStrings.xml"))
+        for si in root: shared.append("".join(t.text or "" for t in si.iter() if t.tag.endswith("}t")))
+    sheet_name = next((n for n in names if re.match(r"xl/worksheets/sheet\d+\.xml$", n)), None)
+    if not sheet_name: raise ValueError("no worksheet in xlsx")
+    root = _ET.fromstring(zf.read(sheet_name))
+    rows = []
+    for row_el in root.iter():
+        if not row_el.tag.endswith("}row"): continue
+        cells = {}
+        for c in row_el:
+            if not c.tag.endswith("}c"): continue
+            ref = c.get("r",""); col = re.match(r"([A-Z]+)", ref)
+            idx = 0
+            if col:
+                for ch in col.group(1): idx = idx*26 + (ord(ch)-64)
+                idx -= 1
+            v = next((e.text for e in c if e.tag.endswith("}v")), None)
+            inline = "".join(t.text or "" for t in c.iter() if t.tag.endswith("}t"))
+            val = inline or (shared[int(v)] if c.get("t")=="s" and v is not None and int(v) < len(shared) else (v or ""))
+            cells[idx] = val
+        if cells: rows.append([cells.get(i,"") for i in range(max(cells)+1)])
+    return records_from_table_rows(rows, source_id)
+
+def extract_text_from_html(html: str) -> str:
+    from html.parser import HTMLParser
+    class _P(HTMLParser):
+        def __init__(self): super().__init__(); self.parts=[]; self.skip=0
+        def handle_starttag(self, tag, attrs):
+            if tag in ("script","style"): self.skip += 1
+            if tag in ("br","p","div","tr","li"): self.parts.append("\n")
+            if tag in ("td","th"): self.parts.append(" ")
+        def handle_endtag(self, tag):
+            if tag in ("script","style") and self.skip: self.skip -= 1
+        def handle_data(self, d):
+            if not self.skip and d.strip(): self.parts.append(d.strip())
+    p = _P(); p.feed(html or "")
+    return re.sub(r"\n{3,}", "\n\n", " ".join(p.parts)).replace(" \n", "\n")
+
+def extract_text_from_xml(xml: str) -> str:
+    import xml.etree.ElementTree as _ET
+    try:
+        root = _ET.fromstring(xml)
+        parts = []
+        for el in root.iter():
+            if el.text and el.text.strip():
+                parts.append(f"{el.tag.split('}')[-1]}: {el.text.strip()}")
+        return "\n".join(parts)
+    except _ET.ParseError:
+        return re.sub(r"<[^>]+>", " ", xml or "")
+
+def extract_text_from_eml(data: bytes) -> str:
+    import email as _email
+    from email import policy as _policy
+    msg = _email.message_from_bytes(data, policy=_policy.default)
+    subject = str(msg.get("Subject",""))
+    body = ""
+    part = msg.get_body(preferencelist=("plain","html")) if hasattr(msg,"get_body") else None
+    if part is not None:
+        content = part.get_content()
+        body = extract_text_from_html(content) if part.get_content_subtype()=="html" else content
+    return (subject + "\n" + body).strip()
+
+
 def records_from_dicts(raw_items: List[Dict[str, Any]]) -> List[VoucherRecord]:
     if not isinstance(raw_items, list):
         raise ValueError("vouchers must be a list of objects")
@@ -513,7 +662,17 @@ def _load_single_file(
             raise ValueError(f"No text recognized in image: {file_path}")
         return [parse_voucher_text(extracted_text, voucher_id=file_path.stem.upper())]
 
-    content = file_path.read_text(encoding="utf-8")
+    if suffix in (".csv", ".tsv"):
+        return records_from_csv_text(decode_text_bytes(file_path.read_bytes()), file_path.stem.upper())
+    if suffix == ".xlsx":
+        return records_from_xlsx_bytes(file_path.read_bytes(), file_path.stem.upper())
+    if suffix in (".html", ".htm"):
+        return [parse_voucher_text(extract_text_from_html(decode_text_bytes(file_path.read_bytes())), voucher_id=file_path.stem.upper())]
+    if suffix == ".xml":
+        return [parse_voucher_text(extract_text_from_xml(decode_text_bytes(file_path.read_bytes())), voucher_id=file_path.stem.upper())]
+    if suffix == ".eml":
+        return [parse_voucher_text(extract_text_from_eml(file_path.read_bytes()), voucher_id=file_path.stem.upper())]
+    content = decode_text_bytes(file_path.read_bytes())
     return [parse_voucher_text(content, voucher_id=file_path.stem.upper())]
 
 
