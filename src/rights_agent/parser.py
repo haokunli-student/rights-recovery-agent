@@ -43,6 +43,27 @@ def _detect_currency(text: str) -> str:
     return "EUR"
 
 
+def _extract_paid_amount(text: str) -> float:
+    """Extract paid amount without crossing newlines (prevents grabbing unrelated numbers like '10亿token')."""
+    # Priority 1: explicit paid/total amount on the same line
+    amount_str = _extract_first(
+        r"(?:实付款?|应付|合计|paid|total)[^\d\n]{0,12}(\d+(?:\.\d{1,2})?)",
+        text,
+        default="",
+    )
+    # Priority 2: other labeled amounts on the same line
+    if not amount_str:
+        amount_str = _extract_first(
+            r"(?:price|amount|运费|票价|金额|餐费)[^\d\n]{0,12}(\d+(?:\.\d{1,2})?)",
+            text,
+            default="",
+        )
+    # Priority 3: currency symbol followed by digits
+    if not amount_str:
+        amount_str = _extract_first(r"[€£¥￥$]\s*(\d+(?:\.\d{1,2})?)", text, default="0")
+    return float(amount_str) if amount_str else 0.0
+
+
 def _extract_cn_shop_and_item(text: str) -> tuple[str, str]:
     """Best-effort extraction of shop/platform and item title from Taobao/JD/PDD mobile screenshots."""
     provider = _extract_first(r"(?:store|platform|merchant|平台|商家|店铺)[:：\s]+([^\n,;]+)", text, default="")
@@ -72,6 +93,7 @@ def _extract_cn_shop_and_item(text: str) -> tuple[str, str]:
                 skip in clean
                 for skip in (
                     "已发货",
+                    "自动确认",
                     "确认收货",
                     "收货地址",
                     "收货人",
@@ -107,14 +129,7 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
     lowered = text.lower()
     currency = _detect_currency(text)
     event_date = _extract_first(r"(\d{4}-\d{2}-\d{2})", text, default="2026-12-28")
-    amount_str = _extract_first(
-        r"(?:实付款?|paid|price|amount|total|运费|票价|金额|餐费)[^\d]{0,10}(\d+(?:\.\d{1,2})?)",
-        text,
-        default="",
-    )
-    if not amount_str:
-        amount_str = _extract_first(r"[€£¥￥$]\s*(\d+(?:\.\d{1,2})?)", text, default="0")
-    paid_amount = float(amount_str) if amount_str else 0.0
+    paid_amount = _extract_paid_amount(text)
 
     vid = voucher_id or _extract_first(
         r"(?:order|pnr|ref|booking|waybill|订单号?|订单编号|订单信息|运单号?)[:：\s#\n-]+([A-Z0-9-]{6,24})",
@@ -136,8 +151,8 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
         issue_type = "lost" if any(k in lowered for k in ("丢件", "遗失", "丢失")) else (
             "damaged" if any(k in lowered for k in ("破损", "损坏", "碎了")) else "delay"
         )
-        overdue_h = float(_extract_first(r"(?:超时|延误)[^\d]{0,8}(\d+(?:\.\d+)?)", text, default="0") or 0)
-        insured = float(_extract_first(r"(?:保价)[^\d]{0,8}(\d+(?:\.\d{1,2})?)", text, default="0") or 0)
+        overdue_h = float(_extract_first(r"(?:超时|延误)[^\d\n]{0,8}(\d+(?:\.\d+)?)", text, default="0") or 0)
+        insured = float(_extract_first(r"(?:保价)[^\d\n]{0,8}(\d+(?:\.\d{1,2})?)", text, default="0") or 0)
         return VoucherRecord(
             voucher_id=vid,
             category="cn_express",
@@ -160,7 +175,7 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
         provider = "饿了么" if "饿了么" in lowered else "美团外卖"
         item_name = _extract_first(r"(?:商家|餐品|商品|item)[:：\s]+([^\n,;]+)", text, default="外卖订单")
         is_safety = any(k in lowered for k in ("异物", "变质", "发霉", "食安", "吃出"))
-        delay_min = int(_extract_first(r"(?:超时|晚点|延误)[^\d]{0,8}(\d+)", text, default="0") or 0)
+        delay_min = int(_extract_first(r"(?:超时|晚点|延误)[^\d\n]{0,8}(\d+)", text, default="0") or 0)
         return VoucherRecord(
             voucher_id=vid,
             category="cn_delivery",
@@ -213,7 +228,7 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
     if any(k in lowered for k in ("baggage delay", "行李延误", "rental cdw", "租车碰撞", "purchase protection", "购物保障")):
         card_name = _extract_first(r"(?:card|issuer|发卡行|信用卡)[:：\s]+([^\n,;]+)", text, default="Credit Card Issuer")
         if any(k in lowered for k in ("baggage", "行李")):
-            hours = float(_extract_first(r"(?:delay|delayed|延误)[^\d]{0,10}(\d+(?:\.\d+)?)", text, default="8") or 8)
+            hours = float(_extract_first(r"(?:delay|delayed|延误)[^\d\n]{0,10}(\d+(?:\.\d+)?)", text, default="8") or 8)
             return VoucherRecord(
                 voucher_id=vid,
                 category="credit_card_perk",
@@ -250,8 +265,8 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
     if any(k in lowered for k in ("flight", "airline", "eu261", "uk261", "us dot", "航班", "登机", "国航", "东航", "南航")):
         provider = _extract_first(r"(?:airline|carrier|航司)[:：\s]+([^\n,;]+)", text, default="Unknown Airline")
         flight_no = _extract_first(r"\b([A-Z]{2}\s?\d{2,4})\b", text, default="FL000")
-        delay_min = int(_extract_first(r"(?:delay|delayed|延误)[^\d]{0,10}(\d+)", text, default="0") or 0)
-        distance_km = int(_extract_first(r"(?:distance|航距|距离)[^\d]{0,10}(\d+)", text, default="1600") or 1600)
+        delay_min = int(_extract_first(r"(?:delay|delayed|延误)[^\d\n]{0,10}(\d+)", text, default="0") or 0)
+        distance_km = int(_extract_first(r"(?:distance|航距|距离)[^\d\n]{0,10}(\d+)", text, default="1600") or 1600)
         return VoucherRecord(
             voucher_id=vid,
             category="flight",
@@ -282,7 +297,7 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
             else:
                 provider = "SNCF"
         train_no = _extract_first(r"\b((?:TGV|ICE|TER|ES|G|D|C|Z|T|K)\s?\d{1,5})\b", text, default="TRAIN-1")
-        delay_min = int(_extract_first(r"(?:delay|delayed|晚点|延误)[^\d]{0,10}(\d+)", text, default="0") or 0)
+        delay_min = int(_extract_first(r"(?:delay|delayed|晚点|延误)[^\d\n]{0,10}(\d+)", text, default="0") or 0)
         return VoucherRecord(
             voucher_id=vid,
             category="rail",
@@ -307,11 +322,11 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
             r"(?:card|issuer|发卡行|信用卡)[:：\s]+([^\n,;]+)", text, default="Credit Card Issuer"
         )
         item_name = _extract_first(r"(?:item|product|商品)[:：\s]+([^\n,;]+)", text, default="Covered Device")
-        base_months = int(_extract_first(r"(?:base|manufacturer|原厂)[^\d]{0,10}(\d+)", text, default="12") or 12)
+        base_months = int(_extract_first(r"(?:base|manufacturer|原厂)[^\d\n]{0,10}(\d+)", text, default="12") or 12)
         ext_months = int(
-            _extract_first(r"(?:extension|extended|extend|\+|延保)[^\d]{0,10}(\d+)", text, default="12") or 12
+            _extract_first(r"(?:extension|extended|extend|\+|延保)[^\d\n]{0,10}(\d+)", text, default="12") or 12
         )
-        cap_str = _extract_first(r"(?:cap|limit|max|上限)[^\d]{0,10}(\d+(?:\.\d{1,2})?)", text, default="")
+        cap_str = _extract_first(r"(?:cap|limit|max|上限)[^\d\n]{0,10}(\d+(?:\.\d{1,2})?)", text, default="")
         meta: Dict[str, Any] = {
             "card_name": card_name,
             "base_warranty_months": base_months,
@@ -353,11 +368,11 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
     # Default: e-commerce (price protection OR 7-day no-reason return)
     provider, item_name = _extract_cn_shop_and_item(text)
     curr_price_str = _extract_first(
-        r"(?:current|now|现价|降价至)[^\d]{0,10}(\d+(?:\.\d{1,2})?)",
+        r"(?:current|now|现价|降价至)[^\d\n]{0,10}(\d+(?:\.\d{1,2})?)",
         text,
         default="",
     )
-    window_days = int(_extract_first(r"(?:window|保价期?)[^\d]{0,6}(\d+)", text, default="7") or 7)
+    window_days = int(_extract_first(r"(?:window|保价期?)[^\d\n]{0,6}(\d+)", text, default="7") or 7)
     has_7d_return = any(k in lowered for k in ("7天无理由", "七天无理由", "7日无理由", "无理由退货"))
     order_id = _extract_first(r"(?:订单信息|订单编号|订单号)[:：\s\n]*([A-Z0-9-]{8,24})", text) or _extract_first(
         r"\b(\d{15,22})\b", text
@@ -420,8 +435,10 @@ def _load_single_file(
     if suffix == ".pdf":
         if pdf_extractor is not None:
             extracted_text = pdf_extractor(file_path)
-        else:
+        elif ocr_fn is not None:
             extracted_text = extract_text_from_pdf(file_path, ocr_fn=ocr_fn)
+        else:
+            extracted_text = extract_text_from_pdf(file_path)
         if not extracted_text.strip():
             raise ValueError(f"No extractable text found in PDF: {file_path}")
         return [parse_voucher_text(extracted_text, voucher_id=file_path.stem.upper())]

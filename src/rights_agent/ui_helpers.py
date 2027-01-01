@@ -50,8 +50,10 @@ def parse_uploaded_file_bytes(
         try:
             if pdf_extractor is not None:
                 extracted_text = pdf_extractor(tmp_path)
-            else:
+            elif ocr_fn is not None:
                 extracted_text = extract_text_from_pdf(tmp_path, ocr_fn=ocr_fn)
+            else:
+                extracted_text = extract_text_from_pdf(tmp_path)
         finally:
             tmp_path.unlink(missing_ok=True)
         if not extracted_text.strip():
