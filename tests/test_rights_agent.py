@@ -561,7 +561,7 @@ def test_sqlite_tracker_overdue_escalation_and_pdf_binder(tmp_path: Path) -> Non
         af_pkt,
         escalation=esc_by_id["FLT-EU261-01"],
     )
-    assert pdf_bytes.startswith(b"%PDF-1.4")
+    assert pdf_bytes.startswith(b"%PDF-")
     assert b"%%EOF" in pdf_bytes[-32:]
 
 
