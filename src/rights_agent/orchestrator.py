@@ -26,6 +26,10 @@ class RightsRecoveryAgent:
         self.verifier = verifier
 
     def run(self, records: List[VoucherRecord]) -> AgentRunResult:
+        ids = [r.voucher_id for r in records]
+        dupes = sorted({i for i in ids if ids.count(i) > 1})
+        if dupes:
+            raise ValueError(f"Duplicate voucher_id(s): {', '.join(dupes)}")
         result = AgentRunResult(as_of_date=self.as_of.isoformat(), records=list(records))
         result.log(
             "ingest",

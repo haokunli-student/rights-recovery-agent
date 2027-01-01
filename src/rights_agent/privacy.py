@@ -29,8 +29,11 @@ class RedactionResult:
     def total_redacted(self) -> int:
         return sum(self.counts.values())
 
-    def to_dict(self) -> Dict[str, object]:
-        data = asdict(self)
+    def to_dict(self, include_token_map: bool = False) -> Dict[str, object]:
+        # token_map contains raw PII; never serialize it by default.
+        data = {"redacted_text": self.redacted_text, "counts": dict(self.counts)}
+        if include_token_map:
+            data["token_map"] = dict(self.token_map)
         data["total_redacted"] = self.total_redacted
         return data
 
