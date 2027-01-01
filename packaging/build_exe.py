@@ -22,14 +22,14 @@ def main() -> int:
     )
     bundle = ROOT / "dist" / "RightsRecovery"
     if not bundle.is_dir():
-        print(f"构建产物不存在：{bundle}", file=sys.stderr)
+        print(f"bundle not found: {bundle}", file=sys.stderr)
         return 1
     archive = shutil.make_archive(
         str(ROOT / "dist" / "RightsRecovery-Windows"), "zip",
         root_dir=ROOT / "dist", base_dir="RightsRecovery",
     )
     size_mb = Path(archive).stat().st_size / 1024 / 1024
-    print(f"完成：{archive}（{size_mb:.0f} MB）")
+    print(f"done: {archive} ({size_mb:.0f} MB)")
     return 0
 
 

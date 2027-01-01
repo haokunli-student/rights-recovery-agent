@@ -88,6 +88,13 @@ def _wait_until_up(url: str, timeout: float = 15.0) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Windows consoles may use a legacy codepage (cp1252 in CI, GBK on
+    # Chinese Windows); never crash printing the Chinese banner.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
+        except Exception:
+            pass
     parser = argparse.ArgumentParser(description="权益追回工作台启动器")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765,
