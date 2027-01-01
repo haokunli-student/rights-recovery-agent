@@ -1,0 +1,7 @@
+Card: Visa Premier
+Item: MacBook Pro 14
+Extended Warranty: base 12 months + 12 months
+Date: 2025-06-01
+Paid: EUR 1800.00
+Cap: 1000.00
+Hardware defect reported on USB-C charging port.

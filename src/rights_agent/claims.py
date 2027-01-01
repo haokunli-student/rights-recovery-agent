@@ -1,11 +1,18 @@
-"""Bilingual (ZH / EN) approval-gated claim packet and executive summary builders."""
+"""Bilingual (ZH / EN) approval-gated claim packets, escalation letters, and executive summaries."""
 
 from __future__ import annotations
 
 import re
 from typing import List
 
-from .models import AgentRunResult, ClaimPacket, EligibilityAssessment, VoucherRecord
+from .models import (
+    AgentRunResult,
+    ClaimPacket,
+    ClaimTrackingRecord,
+    EligibilityAssessment,
+    EscalationLetter,
+    VoucherRecord,
+)
 
 _CJK_PATTERN = re.compile(r"[\u4e00-\u9fff]")
 _CHINESE_PROVIDER_HINTS = (
@@ -75,6 +82,44 @@ def _build_zh_packet(
         )
         return subject, body
 
+    if assessment.rule_code == "SUB_TRIAL_CANCEL_ALERT":
+        subject = f"【自动续费防坑提醒】{record.provider} 试用即将扣费（{assessment.deadline_date}）"
+        body = "\n".join(
+            [
+                f"### 免费试用退订提醒（{record.item_name}）",
+                "",
+                f"- **服务商**：{record.provider}",
+                f"- **即将扣费日期**：`{assessment.deadline_date}`",
+                f"- **预计扣费金额**：**{assessment.currency} {assessment.estimated_recovery:.2f}**",
+                "",
+                "如不再需要该服务，请立即前往账户订阅管理页面（或 Apple ID / Google Play 订阅页）关闭自动续费，并截图留存取消确认页。",
+            ]
+        )
+        return subject, body
+
+    if assessment.rule_code == "SUB_RENEWAL_REFUND_ELIGIBLE":
+        subject = (
+            f"【误扣自动续费退款申请】{record.provider} - {record.item_name} "
+            f"（申请退还 {assessment.currency} {assessment.estimated_recovery:.2f}）"
+        )
+        body = "\n".join(
+            [
+                f"您好，{record.provider} 客服：",
+                "",
+                f"我的账户在 `{record.event_date}` 被自动续费扣款 **{assessment.currency} {assessment.estimated_recovery:.2f}**"
+                f"（订单/订阅号：`{ref_id}`）。本人并未打算继续订阅，且续费后未实际使用该服务，目前已取消后续自动续费。",
+                "",
+                "请协助在冷静期/退款窗口内原路全额退还本次续费款项，非常感谢！",
+                "",
+                "---",
+                "### 提交前证据核对清单",
+                evidence_lines,
+                "",
+                "> **人工审批护栏：** `approval_required=True`, `approved=False`。请核对账号信息后再发送。",
+            ]
+        )
+        return subject, body
+
     if assessment.rule_code == "PP_ELIGIBLE":
         subject = (
             f"【保价差额申请】订单 {ref_id} - {record.item_name} "
@@ -100,28 +145,24 @@ def _build_zh_packet(
         )
         return subject, body
 
-    if assessment.rule_code in ("CC_WARRANTY_ELIGIBLE", "CC_WARRANTY_USE_BASE_FIRST"):
+    if assessment.rule_code.startswith("CC_"):
         card_name = str(record.metadata.get("card_name", record.provider))
         subject = (
-            f"【信用卡延保理赔申请】{card_name} - {record.item_name} "
+            f"【信用卡权益理赔申请】{card_name} - {record.item_name} "
             f"（最高可赔 {assessment.currency} {assessment.estimated_recovery:.2f}）"
-        )
-        extra_note = (
-            "注：当前仍在原厂质保期内，建议优先联系品牌官方免费维修；如遇拒保或超期，可直接启用本信用卡延保理赔。"
-            if assessment.rule_code == "CC_WARRANTY_USE_BASE_FIRST"
-            else "该商品已过原厂基础质保期，现处于本卡自带延长保修保障期内，特此申请维修/理赔赔付。"
         )
         body = "\n".join(
             [
                 f"尊敬的 {card_name} 权益理赔中心：",
                 "",
-                f"本人于 `{record.event_date}` 使用贵行 **{card_name}** 全额购买了 **{record.item_name}**"
-                f"（交易/序列号：`{ref_id}`，金额 **{record.currency} {record.paid_amount:.2f}**）。",
+                f"本人于 `{record.event_date}` 使用贵行 **{card_name}** 完成了相关支付"
+                f"（参考号/序列号：`{ref_id}`，金额 **{record.currency} {record.paid_amount:.2f}**）。",
                 "",
-                f"{extra_note}",
-                f"- **适用规则**：{assessment.rule_name}",
+                f"- **适用权益规则**：{assessment.rule_name}",
                 f"- **申请理赔上限**：**{assessment.currency} {assessment.estimated_recovery:.2f}**",
-                f"- **保障截止日期**：`{assessment.deadline_date}`",
+                f"- **理赔截止日期**：`{assessment.deadline_date}`",
+                "",
+                f"**情况说明：**\n{assessment.reasoning}",
                 "",
                 "烦请告知理赔受理编号及材料上传通道，并在 14 个工作日内反馈审核结果。",
                 "",
@@ -137,7 +178,6 @@ def _build_zh_packet(
         )
         return subject, body
 
-    # General Chinese formal claim letter (flight / rail / statutory warranty)
     subject = (
         f"【正式权益索赔申请】{assessment.rule_name} - 参考号 {ref_id} "
         f"（{assessment.currency} {assessment.estimated_recovery:.2f}）"
@@ -192,21 +232,40 @@ def _build_en_packet(
         )
         return subject, body
 
-    if assessment.rule_code in ("CC_WARRANTY_ELIGIBLE", "CC_WARRANTY_USE_BASE_FIRST"):
+    if assessment.rule_code == "SUB_TRIAL_CANCEL_ALERT":
+        subject = f"[Subscription Guard] Cancel {record.provider} Trial Before {assessment.deadline_date}"
+        body = "\n".join(
+            [
+                f"### Free Trial Cancellation Alert ({record.item_name})",
+                "",
+                f"- **Provider**: {record.provider}",
+                f"- **Scheduled Billing Date**: `{assessment.deadline_date}`",
+                f"- **Amount at Risk**: **{assessment.currency} {assessment.estimated_recovery:.2f}**",
+                "",
+                "Cancel auto-renewal in your account billing settings (or App Store / Google Play) before the billing date and save a confirmation screenshot.",
+            ]
+        )
+        return subject, body
+
+    if assessment.rule_code.startswith("CC_"):
         card_name = str(record.metadata.get("card_name", record.provider))
+        label = (
+            "Credit Card Extended Warranty Claim"
+            if "WARRANTY" in assessment.rule_code
+            else "Credit Card Benefit Claim"
+        )
         subject = (
-            f"Credit Card Extended Warranty Claim ({card_name}) — Ref {ref_id} "
+            f"{label} ({card_name}) — Ref {ref_id} "
             f"[{assessment.currency} {assessment.estimated_recovery:.2f}]"
         )
         body = "\n".join(
             [
                 f"Dear {card_name} Card Benefits & Claims Team,",
                 "",
-                f"I am submitting a claim under **{assessment.rule_name}** for the following purchase made with my eligible card:",
-                f"- **Item**: {record.item_name}",
+                f"I am submitting a claim under **{assessment.rule_name}** for the following transaction paid with my eligible card:",
+                f"- **Item / Service**: {record.item_name}",
                 f"- **Reference / Serial No.**: `{ref_id}`",
-                f"- **Purchase Date**: `{record.event_date}`",
-                f"- **Original Purchase Price**: {record.currency} {record.paid_amount:.2f}",
+                f"- **Date**: `{record.event_date}`",
                 f"- **Claimed Coverage (up to)**: **{assessment.currency} {assessment.estimated_recovery:.2f}**",
                 "",
                 f"**Basis of Claim:**\n{assessment.reasoning}",
@@ -288,6 +347,91 @@ def build_claim_packet(
         approval_required=True,
         approved=False,
         language=resolved_lang,
+    )
+
+
+def build_escalation_letter(
+    tracking: ClaimTrackingRecord,
+    *,
+    reason: str = "No response after 14 days",
+    language: str = "auto",
+) -> EscalationLetter:
+    """Generate a formal regulatory/ombudsman escalation draft (MTV France, EU ECC, US DOT, or 12315)."""
+    curr = tracking.currency.upper()
+    code = tracking.rule_code.upper()
+    prov_low = tracking.provider.lower()
+
+    if curr in ("CNY", "RMB") or code.startswith("CAAC") or any(h in prov_low for h in _CHINESE_PROVIDER_HINTS):
+        authority = "全国 12315 消费者投诉举报平台 / 民航局消费者事务中心"
+        channel = "https://www.12315.cn/ (或 12326 民航服务质量监督)"
+        lang = "zh" if language == "auto" else language
+    elif "SNCF" in prov_low or "AIR FRANCE" in prov_low or "NAVIGO" in prov_low or "COMMUTER" in code:
+        authority = "Médiateur Tourisme et Voyage (MTV) / Médiateur SNCF"
+        channel = "https://www.mtv.travel/ or https://mediation.sncf-voyageurs.com/"
+        lang = "en" if language == "auto" else language
+    elif code.startswith("USDOT") or curr == "USD":
+        authority = "U.S. Department of Transportation (DOT) Aviation Consumer Protection"
+        channel = "https://secure.dot.gov/air-travel-complaint"
+        lang = "en" if language == "auto" else language
+    else:
+        authority = "European Consumer Centre (ECC-Net) / National Enforcement Body"
+        channel = "https://commission.europa.eu/live-work-travel-eu/consumer-rights-and-complaints"
+        lang = "en" if language == "auto" else language
+
+    if lang == "zh":
+        subject = f"【升级投诉申诉】{tracking.provider} 逾期未妥善处理索赔（单号 {tracking.voucher_id}）"
+        body = "\n".join(
+            [
+                f"致 {authority}：",
+                "",
+                f"本人此前已于 `{tracking.sent_date or tracking.created_date}` 向 **{tracking.provider}** 提交正式权益索赔"
+                f"（内部单号：`{tracking.voucher_id}`，规则：`{tracking.rule_code}`，涉及金额 **{tracking.currency} {tracking.estimated_recovery:.2f}**）。",
+                "",
+                f"**升级事由**：{reason}",
+                "",
+                "鉴于经营者未在合理期限内履行法定/约定补偿义务，特向贵机构提交书面投诉与调解申请，并随附原始凭证、沟通记录及逾期证明。",
+                "",
+                f"- **建议提交渠道**：{channel}",
+                "- **申请人**：[请填写姓名与联系方式]",
+                "",
+                "> **人工审批护栏：** `approval_required=True`, `approved=False`。请核验事实与附件后再正式提交。",
+            ]
+        )
+    else:
+        subject = (
+            f"Formal Escalation Complaint Against {tracking.provider} — "
+            f"Ref {tracking.voucher_id} ({tracking.currency} {tracking.estimated_recovery:.2f})"
+        )
+        body = "\n".join(
+            [
+                f"To: {authority}",
+                "",
+                f"I am escalating an unresolved consumer claim against **{tracking.provider}** "
+                f"(Reference: `{tracking.voucher_id}`, Rule: `{tracking.rule_code}`, Amount: **{tracking.currency} {tracking.estimated_recovery:.2f}**).",
+                "",
+                f"- **Initial Claim Submitted**: `{tracking.sent_date or tracking.created_date}`",
+                f"- **Escalation Trigger**: {reason}",
+                f"- **Official Filing Portal**: {channel}",
+                "",
+                "Despite providing complete documentation, the provider has failed to resolve or honor this statutory/contractual obligation. "
+                "I respectfully request formal mediation/enforcement review.",
+                "",
+                "Sincerely,",
+                "[Your Full Name & Contact Details]",
+                "",
+                "> **Guardrail Notice:** `approval_required=True`, `approved=False`. Verify all dates and attach your initial claim PDF before filing.",
+            ]
+        )
+
+    return EscalationLetter(
+        voucher_id=tracking.voucher_id,
+        authority=authority,
+        channel_hint=channel,
+        language=lang,
+        subject=subject,
+        body_markdown=body,
+        approval_required=True,
+        approved=False,
     )
 
 

@@ -9,12 +9,12 @@ from typing import Any, Dict, List, Optional
 @dataclass
 class VoucherRecord:
     voucher_id: str
-    category: str  # "flight" | "rail" | "ecommerce" | "warranty" | "credit_card_warranty"
+    category: str  # flight | rail | commuter_pass | ecommerce | warranty | credit_card_warranty | subscription | credit_card_perk
     provider: str
     item_name: str
     currency: str
     paid_amount: float
-    event_date: str  # ISO YYYY-MM-DD (flight/train date or purchase date)
+    event_date: str  # ISO YYYY-MM-DD (journey date, purchase date, or renewal/trial date)
     metadata: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -62,6 +62,50 @@ class CalendarReminder:
     summary: str
     description: str
     due_date: str  # ISO YYYY-MM-DD
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class VerificationResult:
+    voucher_id: str
+    source: str
+    verified: bool
+    updated_fields: Dict[str, Any] = field(default_factory=dict)
+    note: str = ""
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class ClaimTrackingRecord:
+    voucher_id: str
+    provider: str
+    rule_code: str
+    estimated_recovery: float
+    currency: str
+    status: str  # draft | sent | follow_up | escalated | resolved | rejected
+    created_date: str
+    last_updated: str
+    sent_date: Optional[str] = None
+    notes: str = ""
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class EscalationLetter:
+    voucher_id: str
+    authority: str
+    channel_hint: str
+    language: str
+    subject: str
+    body_markdown: str
+    approval_required: bool = True
+    approved: bool = False
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

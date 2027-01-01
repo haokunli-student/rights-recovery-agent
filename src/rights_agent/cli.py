@@ -7,14 +7,21 @@ import json
 from datetime import date
 from pathlib import Path
 
+from .evidence_pdf import build_evidence_binder_pdf
 from .orchestrator import RightsRecoveryAgent
-from .parser import load_demo_vouchers, load_vouchers_from_path, scan_voucher_directory
+from .parser import (
+    load_demo_vouchers,
+    load_extended_demo_vouchers,
+    load_vouchers_from_path,
+    scan_voucher_directory,
+)
+from .tracker import ClaimTracker
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="rights-agent",
-        description="Local-first Personal Rights Recovery Agent (EU261, Rail Delay, Price Protection, Warranty, Credit Card Extended Warranty).",
+        description="Local-first Personal Rights Recovery Agent (EU261/UK261/US-DOT/CAAC, Rail, Navigo, Price Protection, Warranties, Subscriptions, Card Perks).",
     )
     parser.add_argument(
         "--input",
@@ -29,12 +36,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="Fail immediately if any file in a scanned folder fails to parse (e.g. missing pypdf).",
+        help="Fail immediately if any file in a scanned folder fails to parse.",
     )
     parser.add_argument(
         "--offline-demo",
         action="store_true",
-        help="Run with 4 built-in realistic demo vouchers (no external files required).",
+        help="Run with 4 core built-in demo vouchers.",
+    )
+    parser.add_argument(
+        "--extended-demo",
+        action="store_true",
+        help="Run with 8 full demo vouchers covering all rule families (EU261, SNCF, JD, Warranty, Card Warranty, Subscription, Navigo, Baggage Delay).",
     )
     parser.add_argument(
         "--as-of",
@@ -48,9 +60,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="Claim letter language: auto (by currency/platform), zh, or en.",
     )
     parser.add_argument(
+        "--export-pdf-binders",
+        action="store_true",
+        help="Also generate standalone claims/<voucher_id>_binder.pdf evidence binders in --out.",
+    )
+    parser.add_argument(
+        "--track-db",
+        default="",
+        help="Optional path to a local SQLite database to persist claim statuses and check 14-day overdue escalations.",
+    )
+    parser.add_argument(
         "--out",
         default="",
-        help="Output directory for summary.md, reminders.ics, state.json, and claims/*.md.",
+        help="Output directory for summary.md, reminders.ics, state.json, and claims/*.",
     )
     return parser
 
@@ -60,7 +82,9 @@ def main() -> None:
     as_of = date.fromisoformat(args.as_of) if args.as_of else date.today()
     skipped_files = []
 
-    if args.offline_demo or not args.input:
+    if args.extended_demo:
+        records = load_extended_demo_vouchers()
+    elif args.offline_demo or not args.input:
         records = load_demo_vouchers()
     else:
         target = Path(args.input)
@@ -78,6 +102,16 @@ def main() -> None:
     agent = RightsRecoveryAgent(as_of=as_of, language=args.lang)
     result = agent.run(records)
 
+    record_map = {r.voucher_id: r for r in result.records}
+    assess_map = {a.voucher_id: a for a in result.assessments}
+
+    escalations = []
+    if args.track_db:
+        tracker = ClaimTracker(args.track_db)
+        for packet in result.claim_packets:
+            tracker.upsert_from_packet(packet, assess_map[packet.voucher_id], today=as_of)
+        escalations = tracker.generate_escalations(as_of=as_of, language=args.lang)
+
     if args.out:
         out_dir = Path(args.out)
         claims_dir = out_dir / "claims"
@@ -92,8 +126,23 @@ def main() -> None:
             (claims_dir / f"{packet.voucher_id}.md").write_text(
                 f"# {packet.subject}\n\n{packet.body_markdown}\n", encoding="utf-8"
             )
+            if args.export_pdf_binders:
+                pdf_bytes = build_evidence_binder_pdf(
+                    record_map[packet.voucher_id],
+                    assess_map[packet.voucher_id],
+                    packet,
+                )
+                (claims_dir / f"{packet.voucher_id}_binder.pdf").write_bytes(pdf_bytes)
+
+        for esc in escalations:
+            (claims_dir / f"{esc.voucher_id}_escalation.md").write_text(
+                f"# {esc.subject}\n\n{esc.body_markdown}\n", encoding="utf-8"
+            )
+
         print(f"Saved Rights Recovery artifacts to: {out_dir}")
         print(f"Estimated recoverable totals: {result.total_recoverable_by_currency}")
+        if escalations:
+            print(f"Generated {len(escalations)} overdue escalation draft(s).")
     else:
         print(result.summary_markdown)
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Dict, List, Optional
 
+from .adapters import LiveVerificationService
 from .calendar_export import build_reminders, export_ics
 from .claims import build_claim_packet, build_summary_markdown
 from .models import AgentRunResult, VoucherRecord
@@ -12,11 +13,17 @@ from .rules import evaluate_voucher
 
 
 class RightsRecoveryAgent:
-    """Executes the Ingest -> Evaluate -> Draft Claims -> Export Reminders -> Summarize loop."""
+    """Executes the Ingest -> [Verify] -> Evaluate -> Draft Claims -> Export Reminders -> Summarize loop."""
 
-    def __init__(self, as_of: Optional[date] = None, language: str = "auto") -> None:
+    def __init__(
+        self,
+        as_of: Optional[date] = None,
+        language: str = "auto",
+        verifier: Optional[LiveVerificationService] = None,
+    ) -> None:
         self.as_of = as_of or date.today()
         self.language = language
+        self.verifier = verifier
 
     def run(self, records: List[VoucherRecord]) -> AgentRunResult:
         result = AgentRunResult(as_of_date=self.as_of.isoformat(), records=list(records))
@@ -25,6 +32,18 @@ class RightsRecoveryAgent:
             f"Loaded {len(records)} voucher(s) for rights evaluation.",
             {"voucher_ids": [r.voucher_id for r in records]},
         )
+
+        if self.verifier is not None:
+            verified_count = 0
+            for rec in records:
+                ver = self.verifier.verify_and_enrich(rec)
+                if ver.verified:
+                    verified_count += 1
+            result.log(
+                "verify",
+                f"Live verification enriched {verified_count}/{len(records)} voucher(s).",
+                {"verified_count": verified_count},
+            )
 
         totals: Dict[str, float] = {}
         for rec in records:

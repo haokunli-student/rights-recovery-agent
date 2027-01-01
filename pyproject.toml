@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rights-recovery-agent"
-version = "0.4.0"
-description = "Local-first personal Rights Recovery Agent for EU261 flights, rail delays, price protection, statutory & credit card extended warranties with bilingual ZH/EN claim templates, batch scanning, Streamlit UI, .ics reminders, and MCP server."
+version = "0.5.0"
+description = "Local-first personal Rights Recovery Agent: EU261/UK261/US-DOT/CAAC flights, SNCF/Eurostar/DB/EU rail, Navigo commuter pass, price protection, statutory & credit card warranties/perks, subscription guard, SQLite tracker & escalation, pure-Python PDF binders, IMAP/OCR/live-check adapters, Streamlit UI, and MCP server."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

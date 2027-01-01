@@ -1,4 +1,4 @@
-"""Unit tests for the Personal Rights Recovery Agent."""
+"""Unit tests for the Personal Rights Recovery Agent (v0.5.0)."""
 
 import builtins
 import io
@@ -6,15 +6,21 @@ import json
 import zipfile
 from datetime import date
 from pathlib import Path
-from typing import Any, List
+from typing import Any, List, Optional, Tuple
 
 import pytest
 
 from rights_agent import (
+    ClaimTracker,
+    ImapVoucherScanner,
+    LiveVerificationService,
+    MultimodalVoucherAdapter,
     PdfDependencyError,
     RightsRecoveryAgent,
     VoucherRecord,
+    build_evidence_binder_pdf,
     extract_text_from_pdf,
+    load_extended_demo_vouchers,
     load_vouchers_from_path,
     scan_voucher_directory,
 )
@@ -114,7 +120,6 @@ def test_end_to_end_demo_pipeline_and_guardrails() -> None:
     assert result.total_recoverable_by_currency == {"EUR": 422.0, "CNY": 300.0}
 
     packets_by_id = {p.voucher_id: p for p in result.claim_packets}
-    # Auto bilingual switching: JD.com (CNY) -> zh, Air France (EUR) -> en
     assert packets_by_id["SHOP-PP-03"].language == "zh"
     assert "保价" in packets_by_id["SHOP-PP-03"].subject
     assert packets_by_id["FLT-EU261-01"].language == "en"
@@ -139,7 +144,6 @@ def test_end_to_end_demo_pipeline_and_guardrails() -> None:
 
 def test_bilingual_language_detection_and_explicit_override() -> None:
     as_of = date(2027, 1, 1)
-
     eu_flight = VoucherRecord(
         voucher_id="FLT-EN",
         category="flight",
@@ -157,12 +161,10 @@ def test_bilingual_language_detection_and_explicit_override() -> None:
     assert pkt_en.language == "en"
     assert "Dear Air France" in pkt_en.body_markdown
 
-    # Explicit override to Chinese
     pkt_zh = build_claim_packet(eu_flight, assess, language="zh")
     assert pkt_zh.language == "zh"
     assert "尊敬的 Air France" in pkt_zh.body_markdown
 
-    # Chinese platform in EUR still auto-detects Chinese
     cn_airline = VoucherRecord(
         voucher_id="FLT-CN",
         category="flight",
@@ -179,7 +181,6 @@ def test_bilingual_language_detection_and_explicit_override() -> None:
 def test_credit_card_extended_warranty_rules_and_parser() -> None:
     as_of = date(2027, 1, 1)
 
-    # 1) Defect during card extended window (12m base ended 2026-06-01, +12m card ends 2027-06-01) with payout cap
     active_ext = VoucherRecord(
         voucher_id="CC-01",
         category="credit_card_warranty",
@@ -200,14 +201,13 @@ def test_credit_card_extended_warranty_rules_and_parser() -> None:
     res_ext = evaluate_voucher(active_ext, as_of=as_of)
     assert res_ext.eligible is True
     assert res_ext.rule_code == "CC_WARRANTY_ELIGIBLE"
-    assert res_ext.estimated_recovery == 1000.0  # capped
+    assert res_ext.estimated_recovery == 1000.0
     assert res_ext.deadline_date == "2027-06-01"
 
     pkt_en = build_claim_packet(active_ext, res_ext)
     assert pkt_en.language == "en"
     assert "Credit Card Extended Warranty Claim" in pkt_en.subject
 
-    # 2) Defect still inside original manufacturer warranty -> use base warranty first
     in_base = VoucherRecord(
         voucher_id="CC-02",
         category="credit_card_warranty",
@@ -229,9 +229,8 @@ def test_credit_card_extended_warranty_rules_and_parser() -> None:
     assert res_base.rule_code == "CC_WARRANTY_USE_BASE_FIRST"
     pkt_zh = build_claim_packet(in_base, res_base)
     assert pkt_zh.language == "zh"
-    assert "信用卡延保理赔申请" in pkt_zh.subject
+    assert "信用卡权益理赔申请" in pkt_zh.subject
 
-    # 3) Not paid with eligible card -> ineligible
     not_card = VoucherRecord(
         voucher_id="CC-03",
         category="credit_card_warranty",
@@ -246,7 +245,6 @@ def test_credit_card_extended_warranty_rules_and_parser() -> None:
     assert res_not_card.eligible is False
     assert res_not_card.rule_code == "CC_WARRANTY_NOT_PAID_WITH_CARD"
 
-    # 4) Pre-expiry reminder (expires 2027-01-20, 19 days left <= 45)
     expiring = VoucherRecord(
         voucher_id="CC-04",
         category="credit_card_warranty",
@@ -267,7 +265,6 @@ def test_credit_card_extended_warranty_rules_and_parser() -> None:
     assert res_expiring.rule_code == "CC_WARRANTY_EXPIRING_SOON"
     assert res_expiring.estimated_recovery == 0.0
 
-    # 5) Plain-text parser detects credit card extended warranty
     parsed = parse_voucher_text(
         "Card: Visa Premier\nItem: iPad Pro\nExtended Warranty: base 12 months + 12 months\n"
         "Date: 2025-06-15\nPaid: EUR 1100\nCap: 1000\nScreen defect reported."
@@ -277,6 +274,238 @@ def test_credit_card_extended_warranty_rules_and_parser() -> None:
     assert parsed.metadata["card_extension_months"] == 12
     assert parsed.metadata["max_claim_amount"] == 1000.0
     assert parsed.metadata["has_defect"] is True
+
+
+def test_global_transport_subscription_and_card_perks_rules() -> None:
+    as_of = date(2027, 1, 1)
+
+    # 1) UK261 flight
+    uk = VoucherRecord(
+        voucher_id="UK-1",
+        category="flight",
+        provider="British Airways",
+        item_name="LHR -> JFK",
+        currency="GBP",
+        paid_amount=550.0,
+        event_date="2026-12-20",
+        metadata={"delay_minutes": 260, "distance_km": 5500},
+    )
+    res_uk = evaluate_voucher(uk, as_of=as_of)
+    assert res_uk.eligible is True and res_uk.rule_code == "UK261_ELIGIBLE"
+    assert res_uk.currency == "GBP" and res_uk.estimated_recovery == 520.0
+
+    # 2) US DOT domestic significant delay refund
+    us = VoucherRecord(
+        voucher_id="US-1",
+        category="flight",
+        provider="United Airlines",
+        item_name="SFO -> JFK",
+        currency="USD",
+        paid_amount=420.0,
+        event_date="2026-12-25",
+        metadata={"delay_minutes": 200, "distance_km": 4100, "international": False},
+    )
+    res_us = evaluate_voucher(us, as_of=as_of)
+    assert res_us.eligible is True and res_us.rule_code == "USDOT_REFUND_ELIGIBLE"
+    assert res_us.estimated_recovery == 420.0
+
+    # 3) CAAC China domestic 5h carrier delay
+    cn = VoucherRecord(
+        voucher_id="CN-1",
+        category="flight",
+        provider="Air China",
+        item_name="PEK -> SHA",
+        currency="CNY",
+        paid_amount=980.0,
+        event_date="2026-12-26",
+        metadata={"delay_minutes": 300},
+    )
+    res_cn = evaluate_voucher(cn, as_of=as_of)
+    assert res_cn.eligible is True and res_cn.rule_code == "CAAC_ELIGIBLE"
+    assert res_cn.estimated_recovery == 200.0
+
+    # 4) Eurostar & Deutsche Bahn rail
+    eurostar = VoucherRecord(
+        voucher_id="ES-1",
+        category="rail",
+        provider="Eurostar",
+        item_name="Paris Nord -> London St Pancras",
+        currency="EUR",
+        paid_amount=140.0,
+        event_date="2026-12-20",
+        metadata={"delay_minutes": 130},
+    )
+    assert evaluate_voucher(eurostar, as_of=as_of).estimated_recovery == 70.0
+
+    # 5) Navigo commuter pass punctuality refund
+    navigo = VoucherRecord(
+        voucher_id="NAV-1",
+        category="commuter_pass",
+        provider="Île-de-France Mobilités (Navigo)",
+        item_name="Navigo RER A",
+        currency="EUR",
+        paid_amount=86.4,
+        event_date="2026-12-20",
+        metadata={"line": "RER A", "months_below_punctuality": 6, "campaign_deadline": "2027-02-15"},
+    )
+    res_nav = evaluate_voucher(navigo, as_of=as_of)
+    assert res_nav.eligible is True and res_nav.estimated_recovery == 86.4
+
+    # 6) Subscription Guard: trial alert + accidental renewal refund
+    sub_charged = VoucherRecord(
+        voucher_id="SUB-1",
+        category="subscription",
+        provider="Apple App Store",
+        item_name="Pro Video Editor",
+        currency="CNY",
+        paid_amount=258.0,
+        event_date="2026-12-28",
+        metadata={"subscription_mode": "charged", "unused_after_renewal": True},
+    )
+    res_sub = evaluate_voucher(sub_charged, as_of=as_of)
+    assert res_sub.eligible is True and res_sub.rule_code == "SUB_RENEWAL_REFUND_ELIGIBLE"
+    assert res_sub.estimated_recovery == 258.0
+
+    # 7) Credit card perks: baggage delay, 90-day purchase protection, rental CDW
+    bag = VoucherRecord(
+        voucher_id="PERK-1",
+        category="credit_card_perk",
+        provider="Amex Platinum",
+        item_name="Baggage Delay",
+        currency="EUR",
+        paid_amount=250.0,
+        event_date="2026-12-25",
+        metadata={"perk_type": "baggage_delay", "baggage_delay_hours": 9, "essentials_spent": 250.0},
+    )
+    assert evaluate_voucher(bag, as_of=as_of).estimated_recovery == 250.0
+
+    cdw = VoucherRecord(
+        voucher_id="PERK-2",
+        category="credit_card_perk",
+        provider="Visa Infinite",
+        item_name="Sixt Rental",
+        currency="EUR",
+        paid_amount=950.0,
+        event_date="2026-12-27",
+        metadata={"perk_type": "rental_cdw", "declined_agency_cdw": True, "damage_amount": 950.0},
+    )
+    assert evaluate_voucher(cdw, as_of=as_of).rule_code == "CC_RENTAL_CDW_ELIGIBLE"
+
+    pp90 = VoucherRecord(
+        voucher_id="PERK-3",
+        category="credit_card_perk",
+        provider="Mastercard World",
+        item_name="AirPods Pro",
+        currency="EUR",
+        paid_amount=279.0,
+        event_date="2026-11-15",
+        metadata={"perk_type": "purchase_protection", "incident_type": "accidental_damage"},
+    )
+    assert evaluate_voucher(pp90, as_of=as_of).estimated_recovery == 279.0
+
+
+def test_sqlite_tracker_overdue_escalation_and_pdf_binder(tmp_path: Path) -> None:
+    agent = RightsRecoveryAgent(as_of=date(2027, 1, 1))
+    result = agent.run(load_extended_demo_vouchers())
+    assert len(result.records) == 8
+
+    db_file = tmp_path / "tracker.db"
+    tracker = ClaimTracker(db_file)
+    record_map = {r.voucher_id: r for r in result.records}
+    assess_map = {a.voucher_id: a for a in result.assessments}
+
+    for pkt in result.claim_packets:
+        tracker.upsert_from_packet(pkt, assess_map[pkt.voucher_id], today=date(2027, 1, 1))
+
+    # Mark Air France sent on 2027-01-01 and JD.com rejected
+    tracker.update_status("FLT-EU261-01", "sent", today=date(2027, 1, 1))
+    tracker.update_status("SHOP-PP-03", "rejected", today=date(2027, 1, 2), notes="Customer service refused")
+
+    # 20 days later, both should trigger escalations (MTV for Air France, 12315 for JD.com)
+    escalations = tracker.generate_escalations(as_of=date(2027, 1, 21), overdue_days=14)
+    esc_by_id = {e.voucher_id: e for e in escalations}
+    assert "FLT-EU261-01" in esc_by_id
+    assert "Médiateur Tourisme et Voyage" in esc_by_id["FLT-EU261-01"].authority
+    assert "SHOP-PP-03" in esc_by_id
+    assert "12315" in esc_by_id["SHOP-PP-03"].authority
+    assert esc_by_id["SHOP-PP-03"].language == "zh"
+
+    # Generate pure-Python PDF evidence binder
+    af_pkt = next(p for p in result.claim_packets if p.voucher_id == "FLT-EU261-01")
+    pdf_bytes = build_evidence_binder_pdf(
+        record_map["FLT-EU261-01"],
+        assess_map["FLT-EU261-01"],
+        af_pkt,
+        escalation=esc_by_id["FLT-EU261-01"],
+    )
+    assert pdf_bytes.startswith(b"%PDF-1.4")
+    assert b"%%EOF" in pdf_bytes[-32:]
+
+
+def test_multimodal_imap_and_live_verification_adapters() -> None:
+    # 1) Multimodal OCR adapter
+    ocr = MultimodalVoucherAdapter(
+        vision_ocr_fn=lambda _b, _f: "Airline: Air France\nFlight AF1532 on 2026-12-20\nPaid: EUR 200\nDelayed 195 min, distance 1800 km"
+    )
+    rec = ocr.parse_media_bytes(b"\x89PNG-fake", "boarding_pass.png")
+    assert rec.category == "flight" and rec.metadata["delay_minutes"] == 195
+
+    # 2) Read-only IMAP scanner (mocked IMAP4_SSL)
+    raw_email = (
+        b"Subject: SNCF E-Ticket TGV 6611\r\n"
+        b"Content-Type: text/plain; charset=utf-8\r\n\r\n"
+        b"SNCF TGV 6611 on 2026-12-26. Paid: EUR 90.00. Delayed 90 minutes."
+    )
+
+    class _FakeImap:
+        def __init__(self, _host: str, _port: int) -> None:
+            self.readonly_flag: Optional[bool] = None
+
+        def login(self, _u: str, _p: str) -> Tuple[str, List[bytes]]:
+            return "OK", [b"Logged in"]
+
+        def select(self, _mailbox: str, readonly: bool = False) -> Tuple[str, List[bytes]]:
+            self.readonly_flag = readonly
+            return "OK", [b"1"]
+
+        def search(self, _charset: Any, _criteria: str) -> Tuple[str, List[bytes]]:
+            return "OK", [b"1"]
+
+        def fetch(self, _num: bytes, _parts: str) -> Tuple[str, List[Any]]:
+            return "OK", [(b"1 (RFC822)", raw_email)]
+
+        def logout(self) -> Tuple[str, List[bytes]]:
+            return "BYE", [b"bye"]
+
+    holder: List[_FakeImap] = []
+
+    def _factory(host: str, port: int) -> _FakeImap:
+        inst = _FakeImap(host, port)
+        holder.append(inst)
+        return inst
+
+    scanner = ImapVoucherScanner("imap.example.com", "user", "pass", imap_factory=_factory)
+    scanned = scanner.scan_mailbox(limit=5)
+    assert len(scanned) == 1
+    assert holder[0].readonly_flag is True
+    assert scanned[0].category == "rail" and scanned[0].paid_amount == 90.0
+
+    # 3) LiveVerificationService enriches delay_minutes & current_price inside RightsRecoveryAgent
+    unverified_flight = VoucherRecord(
+        voucher_id="LIVE-FLT",
+        category="flight",
+        provider="Air France",
+        item_name="CDG -> ROM",
+        currency="EUR",
+        paid_amount=200.0,
+        event_date="2026-12-20",
+        metadata={"delay_minutes": 0, "distance_km": 1100},
+    )
+    verifier = LiveVerificationService(delay_lookup_fn=lambda _r: 205)
+    agent = RightsRecoveryAgent(as_of=date(2027, 1, 1), verifier=verifier)
+    res = agent.run([unverified_flight])
+    assert res.total_recoverable_by_currency == {"EUR": 250.0}
+    assert any(entry["step"] == "verify" for entry in res.trace)
 
 
 class _FakePdfPage:
@@ -427,6 +656,7 @@ def test_ui_helpers_upload_parsing_and_zip_bundle() -> None:
         assert "reminders.ics" in names
         assert "state.json" in names
         assert "claims/FLT-EU261-01.md" in names
+        assert "claims/FLT-EU261-01_binder.pdf" in names
         assert "claims/RAIL-SNCF-02.md" in names
         assert "claims/SHOP-PP-03.md" in names
         assert "claims/WARR-EU-04.md" in names

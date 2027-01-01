@@ -31,6 +31,8 @@ def _extract_first(pattern: str, text: str, default: str = "") -> str:
 
 
 def _detect_currency(text: str) -> str:
+    if "£" in text or re.search(r"\bGBP\b", text, re.IGNORECASE):
+        return "GBP"
     if "€" in text or re.search(r"\bEUR\b", text, re.IGNORECASE):
         return "EUR"
     if "¥" in text or "￥" in text or re.search(r"\b(CNY|RMB)\b", text, re.IGNORECASE):
@@ -51,15 +53,86 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
         default="",
     )
     if not amount_str:
-        amount_str = _extract_first(r"[€¥￥$]\s*(\d+(?:\.\d{1,2})?)", text, default="0")
+        amount_str = _extract_first(r"[€£¥￥$]\s*(\d+(?:\.\d{1,2})?)", text, default="0")
     paid_amount = float(amount_str) if amount_str else 0.0
 
     vid = voucher_id or _extract_first(r"(?:order|pnr|ref|booking|订单号?)[:：\s#-]+([A-Z0-9-]{4,20})", text)
     if not vid:
         vid = "VOUCHER-TXT-001"
 
-    # Detect category
-    if any(k in lowered for k in ("flight", "airline", "eu261", "航班", "登机")):
+    # Commuter pass (Navigo / IDFM)
+    if any(k in lowered for k in ("navigo", "idfm", "commuter pass", "月票")):
+        line = _extract_first(r"(?:line|ligne|线路)[:：\s]+([^\n,;]+)", text, default="RER B")
+        months = int(_extract_first(r"(\d+)\s*(?:months?|个月)", text, default="4") or 4)
+        return VoucherRecord(
+            voucher_id=vid,
+            category="commuter_pass",
+            provider="Île-de-France Mobilités (Navigo)",
+            item_name=f"Navigo Monthly Pass ({line})",
+            currency=currency,
+            paid_amount=paid_amount or 86.4,
+            event_date=event_date,
+            metadata={"line": line, "months_below_punctuality": months},
+        )
+
+    # Subscription Guard (free trial / accidental renewal)
+    if any(k in lowered for k in ("subscription", "free trial", "auto-renew", "自动续费", "免费试用", "订阅")):
+        provider = _extract_first(r"(?:service|provider|platform|app|服务商|平台)[:：\s]+([^\n,;]+)", text, default="SaaS App")
+        item_name = _extract_first(r"(?:plan|item|subscription|套餐)[:：\s]+([^\n,;]+)", text, default="Annual Subscription")
+        is_charged = any(k in lowered for k in ("charged", "renewed", "billed", "已扣费", "续费扣款"))
+        return VoucherRecord(
+            voucher_id=vid,
+            category="subscription",
+            provider=provider,
+            item_name=item_name,
+            currency=currency,
+            paid_amount=paid_amount,
+            event_date=event_date,
+            metadata={
+                "subscription_mode": "charged" if is_charged else "trial",
+                "unused_after_renewal": True,
+            },
+        )
+
+    # Credit card non-warranty perks (baggage delay / rental CDW / 90-day purchase protection)
+    if any(k in lowered for k in ("baggage delay", "行李延误", "rental cdw", "租车碰撞", "purchase protection", "购物保障")):
+        card_name = _extract_first(r"(?:card|issuer|发卡行|信用卡)[:：\s]+([^\n,;]+)", text, default="Credit Card Issuer")
+        if any(k in lowered for k in ("baggage", "行李")):
+            hours = float(_extract_first(r"(?:delay|delayed|延误)[^\d]{0,10}(\d+(?:\.\d+)?)", text, default="8") or 8)
+            return VoucherRecord(
+                voucher_id=vid,
+                category="credit_card_perk",
+                provider=card_name,
+                item_name="Checked Baggage Delay Essentials",
+                currency=currency,
+                paid_amount=paid_amount,
+                event_date=event_date,
+                metadata={"perk_type": "baggage_delay", "card_name": card_name, "baggage_delay_hours": hours},
+            )
+        if any(k in lowered for k in ("cdw", "rental", "租车")):
+            return VoucherRecord(
+                voucher_id=vid,
+                category="credit_card_perk",
+                provider=card_name,
+                item_name="Rental Car CDW Claim",
+                currency=currency,
+                paid_amount=paid_amount,
+                event_date=event_date,
+                metadata={"perk_type": "rental_cdw", "card_name": card_name, "declined_agency_cdw": True},
+            )
+        return VoucherRecord(
+            voucher_id=vid,
+            category="credit_card_perk",
+            provider=card_name,
+            item_name="90-Day Purchase Protection Item",
+            currency=currency,
+            paid_amount=paid_amount,
+            event_date=event_date,
+            metadata={"perk_type": "purchase_protection", "card_name": card_name},
+        )
+
+    # Flight
+    if any(k in lowered for k in ("flight", "airline", "eu261", "uk261", "us dot", "航班", "登机")):
         provider = _extract_first(r"(?:airline|carrier|航司)[:：\s]+([^\n,;]+)", text, default="Unknown Airline")
         flight_no = _extract_first(r"\b([A-Z]{2}\s?\d{2,4})\b", text, default="FL000")
         delay_min = int(_extract_first(r"(?:delay|delayed|延误)[^\d]{0,10}(\d+)", text, default="0") or 0)
@@ -80,11 +153,16 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
             },
         )
 
-    if any(k in lowered for k in ("sncf", "tgv", "train", "rail", "ter", "高铁", "火车")):
+    # Rail
+    if any(k in lowered for k in ("sncf", "tgv", "eurostar", "deutsche bahn", "train", "rail", "ter", "高铁", "火车")):
         provider = _extract_first(r"(?:operator|carrier|铁路)[:：\s]+([^\n,;]+)", text, default="SNCF")
-        if "sncf" in lowered or "tgv" in lowered:
+        if "eurostar" in lowered:
+            provider = "Eurostar"
+        elif "deutsche bahn" in lowered or "ice " in lowered:
+            provider = "Deutsche Bahn"
+        elif "sncf" in lowered or "tgv" in lowered:
             provider = "SNCF"
-        train_no = _extract_first(r"\b((?:TGV|ICE|TER|G|D)\s?\d{2,5})\b", text, default="TRAIN-1")
+        train_no = _extract_first(r"\b((?:TGV|ICE|TER|ES|G|D)\s?\d{2,5})\b", text, default="TRAIN-1")
         delay_min = int(_extract_first(r"(?:delay|delayed|晚点|延误)[^\d]{0,10}(\d+)", text, default="0") or 0)
         return VoucherRecord(
             voucher_id=vid,
@@ -100,7 +178,7 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
             },
         )
 
-    # Credit card extended warranty (must precede generic warranty check)
+    # Credit card extended warranty
     if any(
         k in lowered
         for k in ("extended warranty", "credit card", "visa", "mastercard", "amex", "信用卡", "延保")
@@ -258,7 +336,6 @@ def load_vouchers_from_directory(
     pdf_extractor: Optional[Callable[[Path], str]] = None,
     skip_errors: bool = True,
 ) -> List[VoucherRecord]:
-    """Convenience helper returning only the parsed VoucherRecord list from a folder."""
     return scan_voucher_directory(
         directory,
         recursive=recursive,
@@ -274,7 +351,6 @@ def load_vouchers_from_path(
     pdf_extractor: Optional[Callable[[Path], str]] = None,
     skip_errors: bool = False,
 ) -> List[VoucherRecord]:
-    """Load vouchers from either a single file (.json/.txt/.md/.pdf) or a directory."""
     target = Path(path)
     if target.is_dir():
         return load_vouchers_from_directory(
@@ -287,7 +363,7 @@ def load_vouchers_from_path(
 
 
 def load_demo_vouchers() -> List[VoucherRecord]:
-    """Return 4 deterministic real-world demo vouchers across all supported rights rules."""
+    """Return 4 core deterministic demo vouchers (EU261, SNCF G30, Price Protection, Warranty)."""
     return [
         VoucherRecord(
             voucher_id="FLT-EU261-01",
@@ -346,6 +422,69 @@ def load_demo_vouchers() -> List[VoucherRecord]:
                 "warranty_months": 24,
                 "has_defect": False,
                 "reminder_window_days": 45,
+            },
+        ),
+    ]
+
+
+def load_extended_demo_vouchers() -> List[VoucherRecord]:
+    """Return 8 comprehensive demo vouchers covering every rule family in v0.5.0."""
+    return load_demo_vouchers() + [
+        VoucherRecord(
+            voucher_id="CC-EXT-05",
+            category="credit_card_warranty",
+            provider="Visa Premier",
+            item_name="MacBook Pro 14 (Card Extended Warranty)",
+            currency="EUR",
+            paid_amount=1800.0,
+            event_date="2025-06-01",
+            metadata={
+                "card_name": "Visa Premier",
+                "base_warranty_months": 12,
+                "card_extension_months": 12,
+                "max_claim_amount": 1000.0,
+                "paid_with_card": True,
+                "has_defect": True,
+            },
+        ),
+        VoucherRecord(
+            voucher_id="SUB-TRIAL-06",
+            category="subscription",
+            provider="Notion AI",
+            item_name="Notion Plus + AI Annual Trial",
+            currency="USD",
+            paid_amount=120.0,
+            event_date="2027-01-05",
+            metadata={"subscription_mode": "trial", "reminder_window_days": 7},
+        ),
+        VoucherRecord(
+            voucher_id="NAVIGO-07",
+            category="commuter_pass",
+            provider="Île-de-France Mobilités (Navigo)",
+            item_name="Navigo Annuel — RER A / Ligne L",
+            currency="EUR",
+            paid_amount=86.4,
+            event_date="2026-12-20",
+            metadata={
+                "line": "RER A (Cergy branch)",
+                "months_below_punctuality": 4,
+                "campaign_deadline": "2027-02-15",
+            },
+        ),
+        VoucherRecord(
+            voucher_id="CC-BAG-08",
+            category="credit_card_perk",
+            provider="Amex Platinum",
+            item_name="Checked Baggage Delay Essentials",
+            currency="EUR",
+            paid_amount=220.0,
+            event_date="2026-12-22",
+            metadata={
+                "perk_type": "baggage_delay",
+                "card_name": "Amex Platinum",
+                "baggage_delay_hours": 10,
+                "essentials_spent": 220.0,
+                "max_claim_amount": 400.0,
             },
         ),
     ]
