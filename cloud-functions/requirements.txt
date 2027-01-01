@@ -1,9 +1,0 @@
-# EdgeOne Pages Python Cloud Functions dependencies (Python 3.10).
-# Core logic is zero-dependency; these only enable PDF features.
-# NOTE: rapidocr-onnxruntime + onnxruntime + opencv made the code package
-# 448 MB, over the free plan 128 MB limit (build dp91cuxmw5zd failed), so
-# cloud screenshot OCR is disabled for now: image uploads report a clear
-# "OCR unavailable" error while text/PDF/JSON parsing keeps working.
-# Local version is unaffected (pyproject ocr extra still installs RapidOCR).
-pypdf>=5.0
-reportlab>=4.0
