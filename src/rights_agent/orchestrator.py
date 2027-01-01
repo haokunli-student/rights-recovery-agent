@@ -9,6 +9,7 @@ from .adapters import LiveVerificationService
 from .calendar_export import build_reminders, export_ics
 from .claims import build_claim_packet, build_summary_markdown
 from .models import AgentRunResult, VoucherRecord
+from .privacy import redact_pii
 from .rules import evaluate_voucher
 
 
@@ -93,7 +94,10 @@ class RightsRecoveryAgent:
             f"Exported {len(reminders)} deadline reminder(s) to RFC 5545 .ics format.",
         )
 
-        result.summary_markdown = build_summary_markdown(result)
+        result.summary_markdown = redact_pii(build_summary_markdown(result)).redacted_text
+        for packet in result.claim_packets:
+            packet.subject = redact_pii(packet.subject).redacted_text
+            packet.body_markdown = redact_pii(packet.body_markdown).redacted_text
         result.log("summarize", "Synthesized executive Markdown rights recovery report.")
 
         return result

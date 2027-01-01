@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import date, timedelta
 from typing import Optional
 
@@ -661,7 +662,11 @@ def evaluate_commuter_pass(record: VoucherRecord, as_of: date) -> EligibilityAss
 def evaluate_price_protection(record: VoucherRecord, as_of: date) -> EligibilityAssessment:
     """Evaluate E-Commerce Price Protection (保价) OR China 7-Day No-Reason Return (7天无理由退货)."""
     purchase_dt = _parse_iso_date(record.event_date)
-    window_days = int(record.metadata.get("protection_window_days", 7))
+    try:
+        window_days = int(record.metadata.get("protection_window_days", 7))
+    except (TypeError, ValueError):
+        window_days = 7
+    window_days = max(0, min(window_days, 365))
     deadline_dt = purchase_dt + timedelta(days=window_days)
     current_price = record.metadata.get("current_price")
     has_7d_return = bool(record.metadata.get("no_reason_return_7d", False))
@@ -725,7 +730,15 @@ def evaluate_price_protection(record: VoucherRecord, as_of: date) -> Eligibility
             required_evidence=evidence,
         )
 
-    current_val = float(current_price)
+    try:
+        current_val = float(current_price)
+    except (TypeError, ValueError):
+        current_val = float("nan")
+    if isinstance(current_price, bool) or not math.isfinite(current_val) or current_val < 0:
+        return EligibilityAssessment(voucher_id=record.voucher_id, eligible=False, rule_code="PP_INVALID_CURRENT_PRICE",
+            rule_name="E-Commerce Price Protection (电商保价)", estimated_recovery=0.0, currency=record.currency,
+            confidence="high", deadline_date=deadline_dt.isoformat(),
+            reasoning="current_price must be a finite non-negative number.", required_evidence=evidence)
     if as_of > deadline_dt:
         return EligibilityAssessment(
             voucher_id=record.voucher_id,
@@ -1311,9 +1324,23 @@ def evaluate_credit_card_perk(record: VoucherRecord, as_of: date) -> Eligibility
     )
 
 
+def _invalid(record, code, reasoning):
+    return EligibilityAssessment(voucher_id=record.voucher_id, eligible=False, rule_code=code,
+        rule_name="Invalid Voucher Data", estimated_recovery=0.0, currency=record.currency,
+        confidence="high", deadline_date=None, reasoning=reasoning, required_evidence=[])
+
 def evaluate_voucher(record: VoucherRecord, as_of: Optional[date] = None) -> EligibilityAssessment:
     """Dispatch voucher evaluation to the corresponding consumer-rights rule engine."""
     ref_date = as_of or date.today()
+    # Adversarial-input guard: never let malformed amounts/dates produce a claim.
+    if isinstance(record.paid_amount, bool) or not isinstance(record.paid_amount, (int, float)) or not math.isfinite(record.paid_amount) or record.paid_amount <= 0:
+        return _invalid(record, "INVALID_AMOUNT", "paid_amount must be a finite positive number.")
+    try:
+        event_dt = _parse_iso_date(str(record.event_date))
+    except Exception:
+        return _invalid(record, "INVALID_DATE", "event_date must be ISO YYYY-MM-DD.")
+    if event_dt > ref_date and record.category.lower() in ("ecommerce", "warranty", "subscription", "cn_express", "cn_delivery"):
+        return _invalid(record, "FUTURE_EVENT", "event_date is in the future for a purchase/shipment category.")
     cat = record.category.lower()
     if cat == "flight":
         return evaluate_eu261(record, ref_date)

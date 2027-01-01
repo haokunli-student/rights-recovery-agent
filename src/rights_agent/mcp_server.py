@@ -92,12 +92,12 @@ def create_mcp_server() -> Any:
 
     @mcp.tool()
     def tool_update_claim_status(
-        db_path: str, voucher_id: str, status: str, notes: str = "", as_of_date: str = ""
+        db_path: str, voucher_id: str, status: str, notes: str = "", as_of_date: str = "", human_approved: bool = False
     ) -> Dict[str, Any]:
         """Update a tracked claim's lifecycle status (draft/sent/follow_up/escalated/resolved/rejected)."""
         tracker = ClaimTracker(db_path)
         return tracker.update_status(
-            voucher_id=voucher_id, status=status, today=_resolve_date(as_of_date), notes=notes or None
+            voucher_id=voucher_id, status=status, today=_resolve_date(as_of_date), notes=notes or None, human_approved=human_approved
         ).to_dict()
 
     @mcp.tool()

@@ -540,7 +540,7 @@ def test_sqlite_tracker_overdue_escalation_and_pdf_binder(tmp_path: Path) -> Non
     for pkt in result.claim_packets:
         tracker.upsert_from_packet(pkt, assess_map[pkt.voucher_id], today=date(2027, 1, 1))
 
-    tracker.update_status("FLT-EU261-01", "sent", today=date(2027, 1, 1))
+    tracker.update_status("FLT-EU261-01", "sent", today=date(2027, 1, 1), human_approved=True)
     tracker.update_status("SHOP-PP-03", "rejected", today=date(2027, 1, 2), notes="Customer service refused")
 
     escalations = tracker.generate_escalations(as_of=date(2027, 1, 21), overdue_days=14)

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 from datetime import date
 from pathlib import Path
 
@@ -23,6 +25,10 @@ from .parser import (
 )
 from .tracker import ClaimTracker
 
+
+def _safe_stem(voucher_id: str) -> str:
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", voucher_id).strip("._")
+    return stem or hashlib.sha256(voucher_id.encode()).hexdigest()[:12]
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -136,7 +142,7 @@ def main() -> None:
         )
         has_cjk_packet = False
         for packet in result.claim_packets:
-            (claims_dir / f"{packet.voucher_id}.md").write_text(
+            (claims_dir / f"{_safe_stem(packet.voucher_id)}.md").write_text(
                 f"# {packet.subject}\n\n{packet.body_markdown}\n", encoding="utf-8"
             )
             if args.export_pdf_binders:
@@ -144,15 +150,15 @@ def main() -> None:
                 assess = assess_map[packet.voucher_id]
                 if contains_cjk(packet.subject + packet.body_markdown):
                     has_cjk_packet = True
-                (claims_dir / f"{packet.voucher_id}_binder.html").write_text(
+                (claims_dir / f"{_safe_stem(packet.voucher_id)}_binder.html").write_text(
                     build_evidence_binder_html(rec, assess, packet), encoding="utf-8"
                 )
-                (claims_dir / f"{packet.voucher_id}_binder.pdf").write_bytes(
+                (claims_dir / f"{_safe_stem(packet.voucher_id)}_binder.pdf").write_bytes(
                     build_evidence_binder_pdf(rec, assess, packet)
                 )
 
         for esc in escalations:
-            (claims_dir / f"{esc.voucher_id}_escalation.md").write_text(
+            (claims_dir / f"{_safe_stem(esc.voucher_id)}_escalation.md").write_text(
                 f"# {esc.subject}\n\n{esc.body_markdown}\n", encoding="utf-8"
             )
 

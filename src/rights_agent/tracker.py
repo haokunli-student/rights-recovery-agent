@@ -86,10 +86,13 @@ class ClaimTracker:
         *,
         today: Optional[date] = None,
         notes: Optional[str] = None,
+        human_approved: bool = False,
     ) -> ClaimTrackingRecord:
         norm = status.strip().lower()
         if norm not in VALID_STATUSES:
             raise ValueError(f"Invalid status '{status}'. Valid: {sorted(VALID_STATUSES)}")
+        if norm in ("sent", "escalated") and not human_approved:
+            raise PermissionError(f"Marking a claim '{norm}' requires explicit human approval (human_approved=True).")
         now_iso = (today or date.today()).isoformat()
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM claims WHERE voucher_id = ?", (voucher_id,)).fetchone()

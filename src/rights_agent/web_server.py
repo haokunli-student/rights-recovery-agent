@@ -279,6 +279,7 @@ def _tracker_update_payload(db_path: Path, payload: Dict[str, Any]) -> Dict[str,
         status=status,
         today=as_of,
         notes=str(notes) if notes is not None else None,
+        human_approved=bool(payload.get("human_approved", False)),
     )
     snap = _tracker_snapshot(db_path, as_of=as_of, overdue_days=overdue_days, language=language)
     snap["updated"] = updated.to_dict()

@@ -400,22 +400,31 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
 
 
 def records_from_dicts(raw_items: List[Dict[str, Any]]) -> List[VoucherRecord]:
+    if not isinstance(raw_items, list):
+        raise ValueError("vouchers must be a list of objects")
     records: List[VoucherRecord] = []
-    for item in raw_items:
-        records.append(
-            VoucherRecord(
-                voucher_id=str(item["voucher_id"]),
-                category=str(item["category"]).lower(),
-                provider=str(item["provider"]),
-                item_name=str(item["item_name"]),
-                currency=str(item.get("currency", "CNY")).upper(),
-                paid_amount=float(item["paid_amount"]),
-                event_date=str(item["event_date"]),
-                metadata=dict(item.get("metadata", {})),
-            )
-        )
+    required = ("voucher_id", "category", "provider", "item_name", "paid_amount", "event_date")
+    for idx, item in enumerate(raw_items):
+        if not isinstance(item, dict):
+            raise ValueError(f"vouchers[{idx}] must be an object")
+        missing = [k for k in required if k not in item]
+        if missing:
+            raise ValueError(f"vouchers[{idx}] missing field(s): {', '.join(missing)}")
+        if isinstance(item["paid_amount"], bool):
+            raise ValueError(f"vouchers[{idx}].paid_amount must be a number")
+        try:
+            paid = float(item["paid_amount"])
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"vouchers[{idx}].paid_amount must be a number") from exc
+        metadata = item.get("metadata", {})
+        if not isinstance(metadata, dict):
+            raise ValueError(f"vouchers[{idx}].metadata must be an object")
+        records.append(VoucherRecord(
+            voucher_id=str(item["voucher_id"]), category=str(item["category"]).lower(),
+            provider=str(item["provider"]), item_name=str(item["item_name"]),
+            currency=str(item.get("currency", "CNY")).upper(), paid_amount=paid,
+            event_date=str(item["event_date"]), metadata=dict(metadata)))
     return records
-
 
 def _load_single_file(
     file_path: Path,

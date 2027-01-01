@@ -233,7 +233,7 @@ def test_web_server_tracker_sync_update_and_14day_escalation(tmp_path: Path) -> 
                     "notes": note,
                     "as_of": dt_val,
                     "overdue_days": 14,
-                    "language": "zh",
+                    "language": "zh", "human_approved": True,
                 },
             )
             assert st_code == 200
