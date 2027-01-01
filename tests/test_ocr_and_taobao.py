@@ -141,3 +141,27 @@ def test_web_server_accepts_jpg_upload_end_to_end(tmp_path: Path) -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+def test_real_taobao_ocr_product_title_and_order_not_bank_card() -> None:
+    from rights_agent.privacy import redact_pii
+    text = """已发货
+淘宝 小禾服务站 >
+拍下即发
+Muse成品号
++10亿token
+¥0.35
+直接登陆·即买即用
+muse成品号 10亿token 直接登 ¥3
+「成品直接登」muse号 带10亿token
+7天无理由退货 >
+实付款¥3
+付款时间 2027-01-01 03:29:33
+订单信息 5127488355175029838 | 复制
+"""
+    rec = parse_voucher_text(text)
+    assert rec.provider == "淘宝小禾服务站"
+    assert rec.item_name == "muse成品号 10亿token 直接登"
+    assert rec.metadata["order_id"] == "5127488355175029838"
+    out = redact_pii("订单号 5127488355175029838，银行卡 6222 0202 0001 2345 678").redacted_text
+    assert "5127488355175029838" in out
+    assert "6222" not in out and "[BANK_CARD_1]" in out

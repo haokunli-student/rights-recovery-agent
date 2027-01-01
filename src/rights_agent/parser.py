@@ -73,7 +73,7 @@ def _extract_cn_shop_and_item(text: str) -> tuple[str, str]:
             text,
         )
         if shop_match:
-            provider = shop_match.group(1).strip().rstrip(">")
+            provider = re.sub(r"^(淘宝|天猫|京东|拼多多|苏宁|抖音|小红书)\s+", r"\1", shop_match.group(1).strip().rstrip(">"))
         elif "淘宝" in text:
             provider = "淘宝"
         elif "天猫" in text:
@@ -85,6 +85,7 @@ def _extract_cn_shop_and_item(text: str) -> tuple[str, str]:
 
     item_name = _extract_first(r"(?:item|product|商品)[:：\s]+([^\n,;]+)", text, default="")
     if not item_name:
+        candidates=[]
         for line in text.splitlines():
             clean = line.strip()
             if not clean or len(clean) < 3:
@@ -110,16 +111,22 @@ def _extract_cn_shop_and_item(text: str) -> tuple[str, str]:
                     "查看物流",
                     "客服投诉",
                     "实付款",
+                    "拍下即发", "直接登陆", "即买即用", "不需要收货",
                 )
             ):
                 continue
             if re.match(r"^[\d:.\s¥￥€$<>xX+-]+$", clean):
                 continue
-            if provider and clean.rstrip(">") == provider:
+            if provider and re.sub(r"\s+","",clean.rstrip(">")) == re.sub(r"\s+","",provider):
                 continue
             if len(clean) >= 4:
-                item_name = clean[:48]
-                break
+                score=len(clean)
+                if re.search(r"[¥￥]\s*\d", clean): score+=30
+                if re.search(r"[A-Za-z]{3,}", clean): score+=10
+                if clean.startswith(("「","[")): score-=15
+                candidates.append((score, re.sub(r"\s*[¥￥]\s*\d+(?:\.\d+)?\s*$","",clean)[:48]))
+        if candidates:
+            item_name=max(candidates)[1]
 
     return provider or "Online Store", item_name or "Purchased Item"
 

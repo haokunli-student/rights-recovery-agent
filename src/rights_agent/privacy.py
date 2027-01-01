@@ -53,6 +53,12 @@ def redact_pii(text: str) -> RedactionResult:
                 digits_only = re.sub(r"\D", "", raw)
                 if not (16 <= len(digits_only) <= 19):
                     return raw
+                # Order/transaction/waybill numbers are claim identifiers, not bank cards.
+                before = match.string[max(0, match.start()-28):match.start()]
+                claim_labels = [m.start() for m in re.finditer(r"(订单|交易号|运单|order|transaction|waybill)", before, re.I)]
+                bank_labels = [m.start() for m in re.finditer(r"(银行卡|bank\s*card)", before, re.I)]
+                if claim_labels and (not bank_labels or claim_labels[-1] > bank_labels[-1]):
+                    return raw
             if raw in reverse_lookup:
                 return reverse_lookup[raw]
             idx = counts.get(_label, 0) + 1
