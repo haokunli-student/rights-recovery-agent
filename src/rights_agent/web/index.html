@@ -40,7 +40,6 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Top Masthead */
     .masthead {
       position: sticky;
       top: 0;
@@ -61,11 +60,7 @@
       flex-wrap: wrap;
     }
 
-    .brand {
-      display: flex;
-      align-items: baseline;
-      gap: 12px;
-    }
+    .brand { display: flex; align-items: baseline; gap: 12px; }
 
     .brand-title {
       font-family: var(--serif);
@@ -83,12 +78,7 @@
       font-family: var(--mono);
     }
 
-    .controls-bar {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
+    .controls-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 
     .segmented {
       display: inline-flex;
@@ -138,9 +128,7 @@
     }
 
     .field-inline select:focus,
-    .field-inline input:focus {
-      border-color: var(--accent);
-    }
+    .field-inline input:focus { border-color: var(--accent); }
 
     .local-pill {
       display: inline-flex;
@@ -154,21 +142,10 @@
       font-weight: 500;
     }
 
-    .local-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--accent);
-    }
+    .local-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 
-    /* Main Container */
-    .container {
-      max-width: 1180px;
-      margin: 0 auto;
-      padding: 28px 24px 72px;
-    }
+    .container { max-width: 1180px; margin: 0 auto; padding: 28px 24px 72px; }
 
-    /* View Navigation Tabs */
     .view-tabs {
       display: flex;
       align-items: center;
@@ -193,10 +170,7 @@
       gap: 8px;
     }
 
-    .view-tab.active {
-      color: var(--ink);
-      font-weight: 600;
-    }
+    .view-tab.active { color: var(--ink); font-weight: 600; }
 
     .view-tab.active::after {
       content: "";
@@ -228,11 +202,7 @@
     .view-pane { display: none; }
     .view-pane.active { display: block; animation: fadeIn 0.2s ease; }
 
-    /* Editorial Header */
-    .hero-head {
-      margin-bottom: 26px;
-      max-width: 820px;
-    }
+    .hero-head { margin-bottom: 26px; max-width: 820px; }
 
     .hero-kicker {
       font-family: var(--mono);
@@ -251,13 +221,8 @@
       margin: 0 0 10px;
     }
 
-    .hero-head p {
-      margin: 0;
-      color: var(--ink-muted);
-      font-size: 14.5px;
-    }
+    .hero-head p { margin: 0; color: var(--ink-muted); font-size: 14.5px; }
 
-    /* Prominent Dual-Channel Workbench */
     .workbench {
       display: grid;
       grid-template-columns: 1.35fr 1fr;
@@ -304,32 +269,12 @@
 
     .panel-dark .panel-eyebrow { color: #9BB5A8; }
 
-    .panel-title {
-      font-family: var(--serif);
-      font-size: 21px;
-      font-weight: 700;
-      margin: 0 0 8px;
-    }
-
-    .panel-desc {
-      margin: 0 0 18px;
-      font-size: 13.5px;
-      color: var(--ink-muted);
-    }
-
+    .panel-title { font-family: var(--serif); font-size: 21px; font-weight: 700; margin: 0 0 8px; }
+    .panel-desc { margin: 0 0 18px; font-size: 13.5px; color: var(--ink-muted); }
     .panel-dark .panel-desc { color: #C8D6CE; }
 
-    /* Form Controls inside Panels */
     .form-group { margin-bottom: 14px; }
-
-    .form-label {
-      display: block;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--ink-muted);
-      margin-bottom: 5px;
-      letter-spacing: 0.02em;
-    }
+    .form-label { display: block; font-size: 12px; font-weight: 600; color: var(--ink-muted); margin-bottom: 5px; }
 
     .form-control {
       width: 100%;
@@ -343,29 +288,16 @@
       outline: none;
     }
 
-    .form-control:focus {
-      border-color: var(--accent);
-      background: var(--surface);
-    }
+    .form-control:focus { border-color: var(--accent); background: var(--surface); }
 
-    .form-row-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-
-    .form-row-3 {
-      display: grid;
-      grid-template-columns: 1.2fr 1fr 0.75fr;
-      gap: 10px;
-    }
+    .form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .form-row-3 { display: grid; grid-template-columns: 1.2fr 1fr 0.75fr; gap: 10px; }
 
     @media (max-width: 600px) {
       .form-row-2,
       .form-row-3 { grid-template-columns: 1fr; }
     }
 
-    /* Upload Dropzone */
     .dropzone {
       border: 1.5px dashed var(--border-strong);
       border-radius: 8px;
@@ -377,37 +309,13 @@
     }
 
     .dropzone:hover,
-    .dropzone.dragover {
-      border-color: var(--accent);
-      background: var(--accent-soft);
-    }
+    .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
 
-    .dropzone-icon {
-      width: 32px;
-      height: 32px;
-      margin: 0 auto 10px;
-      color: var(--accent);
-    }
+    .dropzone-icon { width: 32px; height: 32px; margin: 0 auto 10px; color: var(--accent); }
+    .dropzone-main { font-size: 15px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
+    .dropzone-sub { font-size: 12.5px; color: var(--ink-muted); }
 
-    .dropzone-main {
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--ink);
-      margin-bottom: 4px;
-    }
-
-    .dropzone-sub {
-      font-size: 12.5px;
-      color: var(--ink-muted);
-    }
-
-    .format-tags {
-      display: flex;
-      justify-content: center;
-      gap: 8px;
-      margin-top: 14px;
-      flex-wrap: wrap;
-    }
+    .format-tags { display: flex; justify-content: center; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 
     .format-tag {
       font-family: var(--mono);
@@ -419,14 +327,7 @@
       border-radius: 4px;
     }
 
-    .file-queue {
-      margin-top: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      max-height: 150px;
-      overflow-y: auto;
-    }
+    .file-queue { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow-y: auto; }
 
     .file-item {
       display: flex;
@@ -439,24 +340,9 @@
       font-size: 12.5px;
     }
 
-    .file-item-name {
-      font-family: var(--mono);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      max-width: 75%;
-    }
+    .file-item-name { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 75%; }
+    .file-remove { border: none; background: none; color: var(--warn); cursor: pointer; font-size: 12px; padding: 2px 6px; }
 
-    .file-remove {
-      border: none;
-      background: none;
-      color: var(--warn);
-      cursor: pointer;
-      font-size: 12px;
-      padding: 2px 6px;
-    }
-
-    /* Buttons */
     .btn {
       display: inline-flex;
       align-items: center;
@@ -473,63 +359,16 @@
     }
 
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-
-    .btn-primary {
-      background: var(--accent);
-      color: #FFFFFF;
-      width: 100%;
-      margin-top: 12px;
-    }
-
+    .btn-primary { background: var(--accent); color: #FFFFFF; width: 100%; margin-top: 12px; }
     .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
-
-    .btn-ivory {
-      background: #F5F2EB;
-      color: var(--surface-dark);
-      width: 100%;
-      padding: 13px 20px;
-      font-size: 14.5px;
-    }
-
+    .btn-ivory { background: #F5F2EB; color: var(--surface-dark); width: 100%; padding: 13px 20px; font-size: 14.5px; }
     .btn-ivory:hover:not(:disabled) { background: #FFFFFF; }
-
-    .btn-outline {
-      background: var(--surface);
-      color: var(--ink);
-      border-color: var(--border-strong);
-      padding: 8px 14px;
-      font-size: 13px;
-      font-weight: 500;
-    }
-
-    .btn-outline:hover:not(:disabled) {
-      border-color: var(--ink);
-      background: var(--surface-subtle);
-    }
-
-    .btn-accent-outline {
-      background: var(--accent-soft);
-      color: var(--accent);
-      border-color: var(--accent);
-      padding: 8px 14px;
-      font-size: 13px;
-      font-weight: 600;
-    }
-
-    .btn-accent-outline:hover:not(:disabled) {
-      background: var(--accent);
-      color: #FFFFFF;
-    }
-
+    .btn-outline { background: var(--surface); color: var(--ink); border-color: var(--border-strong); padding: 8px 14px; font-size: 13px; font-weight: 500; }
+    .btn-outline:hover:not(:disabled) { border-color: var(--ink); background: var(--surface-subtle); }
+    .btn-accent-outline { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); padding: 8px 14px; font-size: 13px; font-weight: 600; }
+    .btn-accent-outline:hover:not(:disabled) { background: var(--accent); color: #FFFFFF; }
     .btn-sm { padding: 5px 10px; font-size: 12px; }
-
-    .btn-row {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-top: 10px;
-    }
-
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
     .btn-row .btn { flex: 1; margin-top: 0; }
 
     .scenario-list {
@@ -543,40 +382,13 @@
       color: #DCE5DF;
     }
 
-    .scenario-list li {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-    }
+    .scenario-list li { display: flex; align-items: center; gap: 7px; }
+    .scenario-bullet { width: 5px; height: 5px; background: #C9A96E; border-radius: 1px; flex-shrink: 0; }
 
-    .scenario-bullet {
-      width: 5px;
-      height: 5px;
-      background: #C9A96E;
-      border-radius: 1px;
-      flex-shrink: 0;
-    }
-
-    /* Notice Banner */
-    .notice {
-      padding: 12px 16px;
-      border-radius: 8px;
-      font-size: 13px;
-      margin-bottom: 20px;
-      display: none;
-    }
-
+    .notice { padding: 12px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 20px; display: none; }
     .notice.show { display: block; }
-    .notice-warn {
-      background: var(--warn-soft);
-      border: 1px solid #E5C2BE;
-      color: var(--warn);
-    }
-    .notice-info {
-      background: var(--accent-soft);
-      border: 1px solid #C6DAD0;
-      color: var(--accent);
-    }
+    .notice-warn { background: var(--warn-soft); border: 1px solid #E5C2BE; color: var(--warn); }
+    .notice-info { background: var(--accent-soft); border: 1px solid #C6DAD0; color: var(--accent); }
 
     #resultsSection { display: none; }
     #resultsSection.visible { display: block; animation: fadeIn 0.25s ease; }
@@ -586,7 +398,6 @@
       to { opacity: 1; transform: translateY(0); }
     }
 
-    /* KPI Strip */
     .kpi-strip {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -597,133 +408,36 @@
       overflow: hidden;
     }
 
-    @media (max-width: 760px) {
-      .kpi-strip { grid-template-columns: repeat(2, 1fr); }
-    }
+    @media (max-width: 760px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
 
-    .kpi-cell {
-      padding: 18px 22px;
-      border-right: 1px solid var(--border);
-    }
-
+    .kpi-cell { padding: 18px 22px; border-right: 1px solid var(--border); }
     .kpi-cell:last-child { border-right: none; }
-
-    .kpi-label {
-      font-size: 11.5px;
-      color: var(--ink-faint);
-      letter-spacing: 0.04em;
-      margin-bottom: 6px;
-    }
-
-    .kpi-value {
-      font-family: var(--mono);
-      font-variant-numeric: tabular-nums;
-      font-size: 22px;
-      font-weight: 700;
-      color: var(--ink);
-    }
-
+    .kpi-label { font-size: 11.5px; color: var(--ink-faint); letter-spacing: 0.04em; margin-bottom: 6px; }
+    .kpi-value { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 700; color: var(--ink); }
     .kpi-value.money { color: var(--accent); }
     .kpi-value.warn { color: var(--warn); }
 
-    /* Toolbar */
-    .toolbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-bottom: 18px;
-    }
+    .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+    .section-heading { font-family: var(--serif); font-size: 19px; font-weight: 700; margin: 0; }
+    .toolbar-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 
-    .section-heading {
-      font-family: var(--serif);
-      font-size: 19px;
-      font-weight: 700;
-      margin: 0;
-    }
-
-    .toolbar-actions {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-
-    /* Ledger Table */
-    .ledger-wrap {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      overflow-x: auto;
-      margin-bottom: 30px;
-    }
-
-    table.ledger {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-    }
-
-    table.ledger th {
-      text-align: left;
-      padding: 12px 14px;
-      font-size: 11.5px;
-      font-weight: 600;
-      color: var(--ink-muted);
-      background: var(--surface-subtle);
-      border-bottom: 1px solid var(--border);
-      white-space: nowrap;
-    }
-
-    table.ledger td {
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--border);
-      vertical-align: middle;
-    }
-
+    .ledger-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto; margin-bottom: 30px; }
+    table.ledger { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table.ledger th { text-align: left; padding: 12px 14px; font-size: 11.5px; font-weight: 600; color: var(--ink-muted); background: var(--surface-subtle); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    table.ledger td { padding: 12px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
     table.ledger tr:last-child td { border-bottom: none; }
 
     .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-
-    .status-tag {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 4px;
-      font-size: 11.5px;
-      font-weight: 600;
-    }
-
+    .status-tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11.5px; font-weight: 600; }
     .status-ok { background: var(--accent-soft); color: var(--accent); }
     .status-no { background: var(--surface-subtle); color: var(--ink-faint); }
 
     .inline-select,
-    .inline-input {
-      border: 1px solid var(--border-strong);
-      border-radius: 5px;
-      padding: 5px 8px;
-      font-size: 12.5px;
-      font-family: var(--sans);
-      background: var(--surface);
-      color: var(--ink);
-    }
-
+    .inline-input { border: 1px solid var(--border-strong); border-radius: 5px; padding: 5px 8px; font-size: 12.5px; font-family: var(--sans); background: var(--surface); color: var(--ink); }
     .inline-input { width: 150px; }
 
-    /* Claim & Escalation Cards */
-    .claims-list {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    .claim-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      overflow: hidden;
-    }
-
+    .claims-list { display: flex; flex-direction: column; gap: 16px; }
+    .claim-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
     .claim-card.escalation-card { border-left: 4px solid var(--warn); }
 
     .claim-header {
@@ -739,131 +453,27 @@
     }
 
     .claim-header:hover { background: var(--surface-subtle); }
-
-    .claim-card.open .claim-header {
-      border-bottom-color: var(--border);
-      background: var(--surface-subtle);
-    }
-
-    .claim-header-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .lang-chip {
-      font-family: var(--mono);
-      font-size: 11px;
-      padding: 2px 7px;
-      border: 1px solid var(--border-strong);
-      border-radius: 4px;
-      color: var(--ink-muted);
-    }
-
-    .merged-chip {
-      font-size: 11px;
-      padding: 2px 8px;
-      border-radius: 4px;
-      background: var(--accent-soft);
-      border: 1px solid #C6DAD0;
-      color: var(--accent);
-      font-weight: 600;
-    }
-
-    .authority-chip {
-      font-size: 11.5px;
-      padding: 2px 8px;
-      border-radius: 4px;
-      background: var(--warn-soft);
-      color: var(--warn);
-      font-weight: 600;
-    }
-
-    .claim-subject {
-      font-weight: 600;
-      font-size: 14.5px;
-      color: var(--ink);
-    }
-
-    .claim-amount {
-      font-family: var(--mono);
-      font-weight: 700;
-      color: var(--accent);
-      font-size: 14px;
-      white-space: nowrap;
-    }
-
-    .claim-body {
-      display: none;
-      padding: 22px;
-    }
-
+    .claim-card.open .claim-header { border-bottom-color: var(--border); background: var(--surface-subtle); }
+    .claim-header-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .lang-chip { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border: 1px solid var(--border-strong); border-radius: 4px; color: var(--ink-muted); }
+    .merged-chip { font-size: 11px; padding: 2px 8px; border-radius: 4px; background: var(--accent-soft); border: 1px solid #C6DAD0; color: var(--accent); font-weight: 600; }
+    .authority-chip { font-size: 11.5px; padding: 2px 8px; border-radius: 4px; background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+    .claim-subject { font-weight: 600; font-size: 14.5px; color: var(--ink); }
+    .claim-amount { font-family: var(--mono); font-weight: 700; color: var(--accent); font-size: 14px; white-space: nowrap; }
+    .claim-body { display: none; padding: 22px; }
     .claim-card.open .claim-body { display: block; }
 
-    .law-box {
-      background: #FAF8F2;
-      border-left: 3px solid var(--gold);
-      padding: 12px 16px;
-      border-radius: 0 6px 6px 0;
-      margin-bottom: 16px;
-    }
-
-    .law-box-title {
-      font-size: 12px;
-      font-weight: 700;
-      color: #6B532F;
-      margin-bottom: 6px;
-      letter-spacing: 0.03em;
-    }
-
-    .law-box ul {
-      margin: 0;
-      padding-left: 18px;
-      font-size: 12.5px;
-      color: var(--ink);
-    }
-
+    .law-box { background: #FAF8F2; border-left: 3px solid var(--gold); padding: 12px 16px; border-radius: 0 6px 6px 0; margin-bottom: 16px; }
+    .law-box-title { font-size: 12px; font-weight: 700; color: #6B532F; margin-bottom: 6px; letter-spacing: 0.03em; }
+    .law-box ul { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--ink); }
     .law-box li { margin-bottom: 4px; }
 
-    .proof-box {
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 12px 16px;
-      margin-bottom: 14px;
-    }
+    .proof-box { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 6px; padding: 12px 16px; margin-bottom: 14px; }
+    .proof-box-title { font-size: 12px; font-weight: 700; color: var(--accent); margin-bottom: 6px; }
+    .proof-box ul { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--ink-muted); }
 
-    .proof-box-title {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--accent);
-      margin-bottom: 6px;
-    }
-
-    .proof-box ul {
-      margin: 0;
-      padding-left: 18px;
-      font-size: 12.5px;
-      color: var(--ink-muted);
-    }
-
-    .pii-stats {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin: 12px 0;
-    }
-
-    .pii-chip {
-      font-family: var(--mono);
-      font-size: 11.5px;
-      padding: 3px 9px;
-      border-radius: 4px;
-      background: var(--accent-soft);
-      color: var(--accent);
-      border: 1px solid #C6DAD0;
-    }
+    .pii-stats { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+    .pii-chip { font-family: var(--mono); font-size: 11.5px; padding: 3px 9px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); border: 1px solid #C6DAD0; }
 
     .draft-editor {
       width: 100%;
@@ -895,30 +505,9 @@
       flex-wrap: wrap;
     }
 
-    .guardrail-check {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 13px;
-      color: var(--warn);
-      font-weight: 500;
-      cursor: pointer;
-    }
-
-    .claim-actions {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .empty-state {
-      background: var(--surface);
-      border: 1px dashed var(--border-strong);
-      border-radius: var(--radius);
-      padding: 36px 24px;
-      text-align: center;
-      color: var(--ink-muted);
-    }
+    .guardrail-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--warn); font-weight: 500; cursor: pointer; }
+    .claim-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .empty-state { background: var(--surface); border: 1px dashed var(--border-strong); border-radius: var(--radius); padding: 36px 24px; text-align: center; color: var(--ink-muted); }
 
     .footer-note {
       margin-top: 48px;
@@ -963,7 +552,6 @@
   </header>
 
   <main class="container">
-    <!-- Top 3-View Switcher -->
     <nav class="view-tabs" aria-label="Views">
       <button id="tabBtnWorkbench" class="view-tab active" type="button">
         <span id="tabLblWorkbench">凭证解析与索赔生成</span>
@@ -985,29 +573,28 @@
       <section class="hero-head">
         <div class="hero-kicker">PERSONAL CONSUMER RIGHTS · VERIFIED STATUTORY CITATIONS</div>
         <h1 id="heroTitle">把被遗忘的发票、车票与订单，转化为依法可追回的款项。</h1>
-        <p id="heroDesc">上传任意 PDF 发票、电子车票或订单文本，或直接一键运行内置高频场景。上传的原始 PDF 将在导出证据合订本时自动物理合并在索赔函之后，全程本地离线运行。</p>
+        <p id="heroDesc">支持直接上传 JPG/PNG 淘宝/京东订单截图、扫描版或文字版 PDF 发票/车票，或一键运行内置高频场景。上传的原始 PDF 将在导出时自动物理合并在索赔函之后。</p>
       </section>
 
       <section class="workbench">
-        <!-- Channel 1: File Upload -->
         <div class="panel">
           <div>
-            <div class="panel-eyebrow">CHANNEL 01 · LOCAL DOCUMENT INGESTION</div>
+            <div class="panel-eyebrow">CHANNEL 01 · LOCAL DOCUMENT & SCREENSHOT OCR</div>
             <h2 class="panel-title" id="upTitle">文件上传通道</h2>
-            <p class="panel-desc" id="upDesc">拖入电子发票、12306/航司行程单、顺丰快递单或 JSON 凭证。上传的原始 PDF 在导出时自动合订进完整 PDF 证据本。</p>
+            <p class="panel-desc" id="upDesc">拖入 JPG/PNG 订单截图、电子/扫描版 PDF 发票、12306/航司行程单或 JSON 凭证，支持多文件批量解析。</p>
 
             <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload files">
-              <input id="fileInput" type="file" multiple accept=".pdf,.txt,.md,.json" hidden />
+              <input id="fileInput" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.md,.json" hidden />
               <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                 <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/>
                 <path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" stroke-linecap="round"/>
               </svg>
               <div class="dropzone-main" id="dzMain">拖拽文件至此处，或点击选择本地文件</div>
-              <div class="dropzone-sub" id="dzSub">所有文件仅在本机内存中解析，不上传任何第三方云端</div>
+              <div class="dropzone-sub" id="dzSub">所有截图与发票仅在本机内存中通过本地 OCR 解析，绝不上传任何云端</div>
               <div class="format-tags">
+                <span class="format-tag">JPG / PNG 截图（本地 OCR）</span>
                 <span class="format-tag">PDF 发票 / 车票（自动合订）</span>
-                <span class="format-tag">TXT / MD 订单文本</span>
-                <span class="format-tag">JSON 批量凭证</span>
+                <span class="format-tag">TXT / MD / JSON</span>
               </div>
             </div>
 
@@ -1019,7 +606,6 @@
           </button>
         </div>
 
-        <!-- Channel 2: One-Click Generation -->
         <div class="panel panel-dark">
           <div>
             <div class="panel-eyebrow">CHANNEL 02 · INSTANT WORKBENCH</div>
@@ -1045,7 +631,6 @@
         </div>
       </section>
 
-      <!-- Results Area -->
       <section id="resultsSection">
         <div class="kpi-strip">
           <div class="kpi-cell">
@@ -1152,11 +737,10 @@
       <section class="hero-head">
         <div class="hero-kicker">REFUSAL COUNTER-ATTACK PLAYBOOKS · ZERO-LEAKAGE LOCAL PII REDACTION</div>
         <h1 id="moatHeroTitle">拒赔反击剧本与本地可逆隐私脱敏</h1>
-        <p id="moatHeroDesc">专治客服与航司的套路化拒赔，直接援引举证责任倒置与格式条款无效条文反杀；同时提供本地敏感信息脱敏工具，如需把材料发给外部大模型润色，先一键脱敏再无损还原。</p>
+        <p id="moatHeroDesc">专治客服与航司的套路化拒赔，直接援引举证责任倒置与格式条款无效条文反杀；同时提供本地敏感信息脱敏工具，先一键脱敏再无损还原。</p>
       </section>
 
       <section class="moat-grid">
-        <!-- Left Panel: Refusal Counter-Attack Engine -->
         <div class="panel">
           <div>
             <div class="panel-eyebrow">PLAYBOOK 01 · STATUTORY COUNTER-ATTACK</div>
@@ -1229,7 +813,6 @@
           </div>
         </div>
 
-        <!-- Right Panel: Local Reversible PII Redactor -->
         <div class="panel">
           <div>
             <div class="panel-eyebrow">PRIVACY 02 · REVERSIBLE LOCAL REDACTION</div>
@@ -1264,7 +847,7 @@
     </section>
 
     <footer class="footer-note">
-      <span>Rights Recovery Agent v0.8.1 · Local-First Consumer Rights Workbench</span>
+      <span>Rights Recovery Agent v0.8.2 · Local-First Consumer Rights Workbench</span>
       <span>本工具提供结构化规则核验与真实法条索引参考，不构成正式法律意见；所有函件与投诉均强制人工审批后方可导出发送。</span>
     </footer>
   </main>
@@ -1313,11 +896,11 @@
         tabTracker: "理赔进度追踪与 14 天超期升级",
         tabMoat: "拒赔反击与隐私脱敏",
         heroTitle: "把被遗忘的发票、车票与订单，转化为依法可追回的款项。",
-        heroDesc: "上传任意 PDF 发票、电子车票或订单文本，或直接一键运行内置高频场景。上传的原始 PDF 将在导出证据合订本时自动物理合并在索赔函之后，全程本地离线运行。",
+        heroDesc: "支持直接上传 JPG/PNG 淘宝/京东订单截图、扫描版或文字版 PDF 发票/车票，或一键运行内置高频场景。上传的原始 PDF 将在导出时自动物理合并在索赔函之后。",
         upTitle: "文件上传通道",
-        upDesc: "拖入电子发票、12306/航司行程单、顺丰快递单或 JSON 凭证。上传的原始 PDF 在导出时自动合订进完整 PDF 证据本。",
+        upDesc: "拖入 JPG/PNG 订单截图、电子/扫描版 PDF 发票、12306/航司行程单或 JSON 凭证，支持多文件批量解析。",
         dzMain: "拖拽文件至此处，或点击选择本地文件",
-        dzSub: "所有文件仅在本机内存中解析，不上传任何第三方云端",
+        dzSub: "所有截图与发票仅在本机内存中通过本地 OCR 解析，绝不上传任何云端",
         btnRunUploadText: "解析已选文件并生成索赔材料",
         oneTitle: "一键生成全套维权材料",
         oneDesc: "无需准备文件，立即演练中国境内高频维权场景，自动计算可追回金额并嵌入真实中国法条。",
@@ -1378,11 +961,11 @@
         tabTracker: "SQLite Tracker & 14-Day Escalations",
         tabMoat: "Refusal Counter-Attack & PII Redactor",
         heroTitle: "Turn forgotten tickets, invoices, and subscriptions into recoverable money.",
-        heroDesc: "Drop PDF invoices, e-tickets, or JSON vouchers — or trigger the one-click 8-scenario international suite. Uploaded original PDFs are automatically appended behind your claim letter into a single merged PDF binder.",
+        heroDesc: "Drop JPG/PNG order screenshots, scanned or digital PDF invoices, or JSON vouchers — or trigger the one-click 8-scenario international suite.",
         upTitle: "Document Upload Channel",
-        upDesc: "Drag & drop PDF receipts, flight/rail confirmations, or structured JSON voucher files. Original PDFs merge into exported PDF binders automatically.",
+        upDesc: "Drag & drop JPG/PNG screenshots, PDF receipts, flight/rail confirmations, or JSON files. Original PDFs merge into exported PDF binders automatically.",
         dzMain: "Drop files here, or click to browse local files",
-        dzSub: "Files are parsed strictly in local memory and never leave your machine",
+        dzSub: "All screenshots and PDFs are parsed locally with offline OCR and never leave your machine",
         btnRunUploadText: "Parse Uploaded Files & Generate Claims",
         oneTitle: "One-Click Full Claim Suite",
         oneDesc: "Run all 8 international consumer-rights scenarios instantly — EU261, SNCF G30, Navigo, Card Extended Warranty & Perks.",
@@ -1458,9 +1041,7 @@
 
     function getAttachmentPdfsForVoucher(voucherId) {
       const filenames = state.pdfVoucherSources[voucherId] || [];
-      return filenames
-        .map((fname) => state.uploadedPdfB64ByName[fname])
-        .filter((b64) => Boolean(b64));
+      return filenames.map((fname) => state.uploadedPdfB64ByName[fname]).filter((b64) => Boolean(b64));
     }
 
     function buildAttachmentPdfMapForZip() {
@@ -1480,9 +1061,7 @@
       $("paneWorkbench").classList.toggle("active", tab === "workbench");
       $("paneTracker").classList.toggle("active", tab === "tracker");
       $("paneMoat").classList.toggle("active", tab === "moat");
-      if (tab === "tracker") {
-        loadTracker();
-      }
+      if (tab === "tracker") loadTracker();
     }
 
     function applyRegionUI(region) {
@@ -1661,9 +1240,7 @@
               ? `${pkt.currency} ${Number(pkt.estimated_recovery).toFixed(2)}`
               : state.region === "cn" ? "提醒" : "Alert";
           const hasOrigPdf = getAttachmentPdfsForVoucher(pkt.voucher_id).length > 0;
-          const mergedChipHtml = hasOrigPdf
-            ? `<span class="merged-chip">${escapeHtml(t.mergedChip)}</span>`
-            : "";
+          const mergedChipHtml = hasOrigPdf ? `<span class="merged-chip">${escapeHtml(t.mergedChip)}</span>` : "";
 
           const lawsHtml =
             pkt.legal_citations && pkt.legal_citations.length
@@ -1772,7 +1349,6 @@
       bindRemoteExport(".act-pdf", "pdf");
     }
 
-    /* ==================== TRACKER & ESCALATION RENDERING ==================== */
     function renderTracker(data) {
       state.trackerData = data || { claims: [], escalations: [] };
       const claims = state.trackerData.claims || [];
@@ -1969,7 +1545,6 @@
       }
     }
 
-    /* ==================== VIEW 3: REBUTTAL & PII REDACTOR ==================== */
     $("btnGenRebuttal").addEventListener("click", async () => {
       clearNotice();
       const btn = $("btnGenRebuttal");
@@ -2096,7 +1671,6 @@
       showNotice(state.region === "cn" ? "已复制脱敏结果。" : "Copied redacted output.", "info");
     });
 
-    // Global Event bindings
     $("tabBtnWorkbench").addEventListener("click", () => switchTab("workbench"));
     $("tabBtnTracker").addEventListener("click", () => switchTab("tracker"));
     $("tabBtnMoat").addEventListener("click", () => switchTab("moat"));
@@ -2182,7 +1756,11 @@
         state.editedBodies = {};
         state.pdfVoucherSources = data.pdf_voucher_sources || {};
         renderResult(data.result);
-        $("resultsSection").scrollIntoView({ behavior: "smooth", block: "start" });
+        if (data.result.records && data.result.records.length > 0) {
+          $("resultsSection").scrollIntoView({ behavior: "smooth", block: "start" });
+        } else {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
       } catch (err) {
         showNotice(`文件解析失败：${err.message}`, "warn");
       } finally {
