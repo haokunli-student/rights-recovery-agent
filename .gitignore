@@ -15,3 +15,6 @@ outputs/
 public/
 cloud-functions/rights_agent/
 .edgeone/
+
+# Launcher local run ledger
+packaging/data/
