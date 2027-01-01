@@ -18,6 +18,7 @@ from rights_agent import (
     load_vouchers_from_path,
     scan_voucher_directory,
 )
+from rights_agent.claims import build_claim_packet, detect_claim_language
 from rights_agent.parser import load_demo_vouchers, parse_voucher_text
 from rights_agent.rules import evaluate_voucher
 from rights_agent.ui_helpers import build_claims_zip_bytes, parse_uploaded_file_bytes
@@ -112,6 +113,13 @@ def test_end_to_end_demo_pipeline_and_guardrails() -> None:
     assert len(result.claim_packets) == 4
     assert result.total_recoverable_by_currency == {"EUR": 422.0, "CNY": 300.0}
 
+    packets_by_id = {p.voucher_id: p for p in result.claim_packets}
+    # Auto bilingual switching: JD.com (CNY) -> zh, Air France (EUR) -> en
+    assert packets_by_id["SHOP-PP-03"].language == "zh"
+    assert "保价" in packets_by_id["SHOP-PP-03"].subject
+    assert packets_by_id["FLT-EU261-01"].language == "en"
+    assert "Formal Claim Request" in packets_by_id["FLT-EU261-01"].subject
+
     for packet in result.claim_packets:
         assert packet.approval_required is True
         assert packet.approved is False
@@ -127,6 +135,148 @@ def test_end_to_end_demo_pipeline_and_guardrails() -> None:
         "schedule_reminders",
         "summarize",
     ]
+
+
+def test_bilingual_language_detection_and_explicit_override() -> None:
+    as_of = date(2027, 1, 1)
+
+    eu_flight = VoucherRecord(
+        voucher_id="FLT-EN",
+        category="flight",
+        provider="Air France",
+        item_name="CDG -> ATH",
+        currency="EUR",
+        paid_amount=220.0,
+        event_date="2026-12-20",
+        metadata={"delay_minutes": 210, "distance_km": 2100},
+    )
+    assess = evaluate_voucher(eu_flight, as_of=as_of)
+
+    assert detect_claim_language(eu_flight, "auto") == "en"
+    pkt_en = build_claim_packet(eu_flight, assess, language="auto")
+    assert pkt_en.language == "en"
+    assert "Dear Air France" in pkt_en.body_markdown
+
+    # Explicit override to Chinese
+    pkt_zh = build_claim_packet(eu_flight, assess, language="zh")
+    assert pkt_zh.language == "zh"
+    assert "尊敬的 Air France" in pkt_zh.body_markdown
+
+    # Chinese platform in EUR still auto-detects Chinese
+    cn_airline = VoucherRecord(
+        voucher_id="FLT-CN",
+        category="flight",
+        provider="Air China",
+        item_name="CDG -> PEK",
+        currency="EUR",
+        paid_amount=650.0,
+        event_date="2026-12-20",
+        metadata={"delay_minutes": 260, "distance_km": 8200},
+    )
+    assert detect_claim_language(cn_airline, "auto") == "zh"
+
+
+def test_credit_card_extended_warranty_rules_and_parser() -> None:
+    as_of = date(2027, 1, 1)
+
+    # 1) Defect during card extended window (12m base ended 2026-06-01, +12m card ends 2027-06-01) with payout cap
+    active_ext = VoucherRecord(
+        voucher_id="CC-01",
+        category="credit_card_warranty",
+        provider="Visa Premier",
+        item_name="MacBook Pro 14",
+        currency="EUR",
+        paid_amount=1800.0,
+        event_date="2025-06-01",
+        metadata={
+            "card_name": "Visa Premier",
+            "base_warranty_months": 12,
+            "card_extension_months": 12,
+            "max_claim_amount": 1000.0,
+            "paid_with_card": True,
+            "has_defect": True,
+        },
+    )
+    res_ext = evaluate_voucher(active_ext, as_of=as_of)
+    assert res_ext.eligible is True
+    assert res_ext.rule_code == "CC_WARRANTY_ELIGIBLE"
+    assert res_ext.estimated_recovery == 1000.0  # capped
+    assert res_ext.deadline_date == "2027-06-01"
+
+    pkt_en = build_claim_packet(active_ext, res_ext)
+    assert pkt_en.language == "en"
+    assert "Credit Card Extended Warranty Claim" in pkt_en.subject
+
+    # 2) Defect still inside original manufacturer warranty -> use base warranty first
+    in_base = VoucherRecord(
+        voucher_id="CC-02",
+        category="credit_card_warranty",
+        provider="招商银行信用卡",
+        item_name="索尼相机 A7C2",
+        currency="CNY",
+        paid_amount=12999.0,
+        event_date="2026-08-01",
+        metadata={
+            "card_name": "招商银行经典白金卡",
+            "base_warranty_months": 12,
+            "card_extension_months": 12,
+            "paid_with_card": True,
+            "has_defect": True,
+        },
+    )
+    res_base = evaluate_voucher(in_base, as_of=as_of)
+    assert res_base.eligible is True
+    assert res_base.rule_code == "CC_WARRANTY_USE_BASE_FIRST"
+    pkt_zh = build_claim_packet(in_base, res_base)
+    assert pkt_zh.language == "zh"
+    assert "信用卡延保理赔申请" in pkt_zh.subject
+
+    # 3) Not paid with eligible card -> ineligible
+    not_card = VoucherRecord(
+        voucher_id="CC-03",
+        category="credit_card_warranty",
+        provider="Amex Platinum",
+        item_name="Monitor",
+        currency="EUR",
+        paid_amount=600.0,
+        event_date="2025-06-01",
+        metadata={"paid_with_card": False, "has_defect": True},
+    )
+    res_not_card = evaluate_voucher(not_card, as_of=as_of)
+    assert res_not_card.eligible is False
+    assert res_not_card.rule_code == "CC_WARRANTY_NOT_PAID_WITH_CARD"
+
+    # 4) Pre-expiry reminder (expires 2027-01-20, 19 days left <= 45)
+    expiring = VoucherRecord(
+        voucher_id="CC-04",
+        category="credit_card_warranty",
+        provider="Mastercard World",
+        item_name="Espresso Machine",
+        currency="EUR",
+        paid_amount=550.0,
+        event_date="2025-01-20",
+        metadata={
+            "base_warranty_months": 12,
+            "card_extension_months": 12,
+            "has_defect": False,
+            "reminder_window_days": 45,
+        },
+    )
+    res_expiring = evaluate_voucher(expiring, as_of=as_of)
+    assert res_expiring.eligible is True
+    assert res_expiring.rule_code == "CC_WARRANTY_EXPIRING_SOON"
+    assert res_expiring.estimated_recovery == 0.0
+
+    # 5) Plain-text parser detects credit card extended warranty
+    parsed = parse_voucher_text(
+        "Card: Visa Premier\nItem: iPad Pro\nExtended Warranty: base 12 months + 12 months\n"
+        "Date: 2025-06-15\nPaid: EUR 1100\nCap: 1000\nScreen defect reported."
+    )
+    assert parsed.category == "credit_card_warranty"
+    assert parsed.metadata["base_warranty_months"] == 12
+    assert parsed.metadata["card_extension_months"] == 12
+    assert parsed.metadata["max_claim_amount"] == 1000.0
+    assert parsed.metadata["has_defect"] is True
 
 
 class _FakePdfPage:
@@ -249,7 +399,6 @@ def test_scan_voucher_directory_mixed_files_recursion_and_skip_errors(tmp_path: 
 
 
 def test_ui_helpers_upload_parsing_and_zip_bundle() -> None:
-    # 1) Uploaded TXT bytes
     txt_records = parse_uploaded_file_bytes(
         "air_france.txt",
         b"Airline: Air France\nFlight AF1532 on 2026-12-20\nPaid: EUR 245\nDelayed 215 min, distance 2100 km",
@@ -257,7 +406,6 @@ def test_ui_helpers_upload_parsing_and_zip_bundle() -> None:
     assert len(txt_records) == 1
     assert txt_records[0].category == "flight"
 
-    # 2) Uploaded PDF bytes (using fake pypdf-compatible reader)
     pdf_records = parse_uploaded_file_bytes(
         "sncf_ticket.pdf",
         b"%PDF-1.4\n",
@@ -266,11 +414,9 @@ def test_ui_helpers_upload_parsing_and_zip_bundle() -> None:
     assert len(pdf_records) == 1
     assert pdf_records[0].category == "rail"
 
-    # 3) Unsupported extension raises ValueError
     with pytest.raises(ValueError, match="Unsupported file type"):
         parse_uploaded_file_bytes("receipt.png", b"\x89PNG")
 
-    # 4) ZIP bundle contains summary.md, reminders.ics, state.json, and all claims/*.md
     agent = RightsRecoveryAgent(as_of=date(2027, 1, 1))
     result = agent.run(load_demo_vouchers())
     zip_bytes = build_claims_zip_bytes(result)

@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 @dataclass
 class VoucherRecord:
     voucher_id: str
-    category: str  # "flight" | "rail" | "ecommerce" | "warranty"
+    category: str  # "flight" | "rail" | "ecommerce" | "warranty" | "credit_card_warranty"
     provider: str
     item_name: str
     currency: str
@@ -49,6 +49,7 @@ class ClaimPacket:
     currency: str
     approval_required: bool = True
     approved: bool = False
+    language: str = "en"  # "en" | "zh"
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

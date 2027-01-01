@@ -14,7 +14,7 @@ from .parser import load_demo_vouchers, load_vouchers_from_path, scan_voucher_di
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="rights-agent",
-        description="Local-first Personal Rights Recovery Agent (EU261, Rail Delay, Price Protection, Warranty).",
+        description="Local-first Personal Rights Recovery Agent (EU261, Rail Delay, Price Protection, Warranty, Credit Card Extended Warranty).",
     )
     parser.add_argument(
         "--input",
@@ -40,6 +40,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--as-of",
         default="",
         help="Evaluation reference date in YYYY-MM-DD format (defaults to today).",
+    )
+    parser.add_argument(
+        "--lang",
+        choices=["auto", "zh", "en"],
+        default="auto",
+        help="Claim letter language: auto (by currency/platform), zh, or en.",
     )
     parser.add_argument(
         "--out",
@@ -69,7 +75,7 @@ def main() -> None:
         else:
             records = load_vouchers_from_path(target)
 
-    agent = RightsRecoveryAgent(as_of=as_of)
+    agent = RightsRecoveryAgent(as_of=as_of, language=args.lang)
     result = agent.run(records)
 
     if args.out:

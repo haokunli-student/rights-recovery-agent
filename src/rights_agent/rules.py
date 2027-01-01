@@ -1,4 +1,4 @@
-"""Deterministic consumer-rights eligibility rules (EU261, Rail, Price Protection, Warranty)."""
+"""Deterministic consumer-rights eligibility rules (EU261, Rail, Price Protection, Warranty, Credit Card Extended Warranty)."""
 
 from __future__ import annotations
 
@@ -336,6 +336,145 @@ def evaluate_warranty(record: VoucherRecord, as_of: date) -> EligibilityAssessme
     )
 
 
+def evaluate_credit_card_warranty(record: VoucherRecord, as_of: date) -> EligibilityAssessment:
+    """Evaluate Credit Card Extended Warranty benefits (extending manufacturer coverage)."""
+    purchase_dt = _parse_iso_date(record.event_date)
+    base_months = int(record.metadata.get("base_warranty_months", 12))
+    extension_months = int(record.metadata.get("card_extension_months", 12))
+    reminder_window = int(record.metadata.get("reminder_window_days", 45))
+    has_defect = bool(record.metadata.get("has_defect", False))
+    paid_with_card = bool(record.metadata.get("paid_with_card", True))
+    card_name = str(record.metadata.get("card_name", record.provider))
+    max_claim = record.metadata.get("max_claim_amount")
+
+    base_expiry = _add_months(purchase_dt, base_months)
+    extended_expiry = _add_months(purchase_dt, base_months + extension_months)
+    days_remaining = (extended_expiry - as_of).days
+
+    rule_name = f"Credit Card Extended Warranty ({card_name}, +{extension_months}m)"
+    evidence = [
+        "Original purchase receipt / invoice showing item & date",
+        f"Credit card billing statement proving full payment via {card_name}",
+        "Copy of the original manufacturer warranty terms",
+        "Authorized service center repair estimate or non-repairable diagnostic letter",
+    ]
+
+    if not paid_with_card:
+        return EligibilityAssessment(
+            voucher_id=record.voucher_id,
+            eligible=False,
+            rule_code="CC_WARRANTY_NOT_PAID_WITH_CARD",
+            rule_name=rule_name,
+            estimated_recovery=0.0,
+            currency=record.currency,
+            confidence="high",
+            deadline_date=extended_expiry.isoformat(),
+            reasoning=(
+                "Purchase was not charged to an eligible credit card; card extended warranty benefits "
+                "require payment on the covered card."
+            ),
+            required_evidence=evidence,
+        )
+
+    if days_remaining < 0:
+        return EligibilityAssessment(
+            voucher_id=record.voucher_id,
+            eligible=False,
+            rule_code="CC_WARRANTY_EXPIRED",
+            rule_name=rule_name,
+            estimated_recovery=0.0,
+            currency=record.currency,
+            confidence="high",
+            deadline_date=extended_expiry.isoformat(),
+            reasoning=(
+                f"Credit card extended warranty ({base_months}m base + {extension_months}m extension) "
+                f"expired on {extended_expiry.isoformat()}."
+            ),
+            required_evidence=evidence,
+        )
+
+    capped_recovery = (
+        round(min(record.paid_amount, float(max_claim)), 2)
+        if max_claim is not None
+        else round(record.paid_amount, 2)
+    )
+
+    if has_defect:
+        if as_of <= base_expiry:
+            return EligibilityAssessment(
+                voucher_id=record.voucher_id,
+                eligible=True,
+                rule_code="CC_WARRANTY_USE_BASE_FIRST",
+                rule_name=rule_name,
+                estimated_recovery=capped_recovery,
+                currency=record.currency,
+                confidence="high",
+                deadline_date=base_expiry.isoformat(),
+                reasoning=(
+                    f"Item is still within its original {base_months}-month manufacturer warranty "
+                    f"(ends {base_expiry.isoformat()}). Claim with the manufacturer first; {card_name} "
+                    f"extended warranty remains active as backup through {extended_expiry.isoformat()}."
+                ),
+                required_evidence=evidence,
+            )
+
+        cap_note = (
+            f" (capped at {record.currency} {float(max_claim):.2f} per-claim limit)"
+            if max_claim is not None and float(max_claim) < record.paid_amount
+            else ""
+        )
+        return EligibilityAssessment(
+            voucher_id=record.voucher_id,
+            eligible=True,
+            rule_code="CC_WARRANTY_ELIGIBLE",
+            rule_name=rule_name,
+            estimated_recovery=capped_recovery,
+            currency=record.currency,
+            confidence="high",
+            deadline_date=extended_expiry.isoformat(),
+            reasoning=(
+                f"Original {base_months}-month warranty ended on {base_expiry.isoformat()}, and defect "
+                f"occurred inside the {card_name} +{extension_months}-month extension window "
+                f"(valid until {extended_expiry.isoformat()}). Recoverable up to "
+                f"{record.currency} {capped_recovery:.2f}{cap_note}."
+            ),
+            required_evidence=evidence,
+        )
+
+    if days_remaining <= reminder_window:
+        return EligibilityAssessment(
+            voucher_id=record.voucher_id,
+            eligible=True,
+            rule_code="CC_WARRANTY_EXPIRING_SOON",
+            rule_name=f"Pre-Expiry Credit Card Warranty Check ({card_name})",
+            estimated_recovery=0.0,
+            currency=record.currency,
+            confidence="medium",
+            deadline_date=extended_expiry.isoformat(),
+            reasoning=(
+                f"Credit card extended warranty via {card_name} expires in {days_remaining} days "
+                f"({extended_expiry.isoformat()}). Run a quick device diagnostic before coverage lapses."
+            ),
+            required_evidence=evidence,
+        )
+
+    return EligibilityAssessment(
+        voucher_id=record.voucher_id,
+        eligible=False,
+        rule_code="CC_WARRANTY_ACTIVE_OK",
+        rule_name=rule_name,
+        estimated_recovery=0.0,
+        currency=record.currency,
+        confidence="high",
+        deadline_date=extended_expiry.isoformat(),
+        reasoning=(
+            f"Credit card extended warranty is active until {extended_expiry.isoformat()} "
+            f"({days_remaining} days left) with no defect reported."
+        ),
+        required_evidence=evidence,
+    )
+
+
 def evaluate_voucher(record: VoucherRecord, as_of: Optional[date] = None) -> EligibilityAssessment:
     """Dispatch voucher evaluation to the corresponding consumer-rights rule engine."""
     ref_date = as_of or date.today()
@@ -348,6 +487,8 @@ def evaluate_voucher(record: VoucherRecord, as_of: Optional[date] = None) -> Eli
         return evaluate_price_protection(record, ref_date)
     if cat == "warranty":
         return evaluate_warranty(record, ref_date)
+    if cat in ("credit_card_warranty", "card_warranty"):
+        return evaluate_credit_card_warranty(record, ref_date)
     return EligibilityAssessment(
         voucher_id=record.voucher_id,
         eligible=False,

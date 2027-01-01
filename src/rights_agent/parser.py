@@ -100,6 +100,40 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
             },
         )
 
+    # Credit card extended warranty (must precede generic warranty check)
+    if any(
+        k in lowered
+        for k in ("extended warranty", "credit card", "visa", "mastercard", "amex", "信用卡", "延保")
+    ) and any(k in lowered for k in ("warranty", "extended", "延保", "保修", "质保")):
+        card_name = _extract_first(
+            r"(?:card|issuer|发卡行|信用卡)[:：\s]+([^\n,;]+)", text, default="Credit Card Issuer"
+        )
+        item_name = _extract_first(r"(?:item|product|商品)[:：\s]+([^\n,;]+)", text, default="Covered Device")
+        base_months = int(_extract_first(r"(?:base|manufacturer|原厂)[^\d]{0,10}(\d+)", text, default="12") or 12)
+        ext_months = int(
+            _extract_first(r"(?:extension|extended|extend|\+|延保)[^\d]{0,10}(\d+)", text, default="12") or 12
+        )
+        cap_str = _extract_first(r"(?:cap|limit|max|上限)[^\d]{0,10}(\d+(?:\.\d{1,2})?)", text, default="")
+        meta: Dict[str, Any] = {
+            "card_name": card_name,
+            "base_warranty_months": base_months,
+            "card_extension_months": ext_months,
+            "paid_with_card": True,
+            "has_defect": any(k in lowered for k in ("defect", "broken", "fault", "故障", "失灵", "坏了")),
+        }
+        if cap_str:
+            meta["max_claim_amount"] = float(cap_str)
+        return VoucherRecord(
+            voucher_id=vid,
+            category="credit_card_warranty",
+            provider=card_name,
+            item_name=item_name,
+            currency=currency,
+            paid_amount=paid_amount,
+            event_date=event_date,
+            metadata=meta,
+        )
+
     if any(k in lowered for k in ("warranty", "保修", "质保", "defect", "故障")):
         provider = _extract_first(r"(?:brand|merchant|store|商家|品牌)[:：\s]+([^\n,;]+)", text, default="Retailer")
         item_name = _extract_first(r"(?:item|product|商品)[:：\s]+([^\n,;]+)", text, default="Electronic Device")

@@ -14,8 +14,9 @@ from .rules import evaluate_voucher
 class RightsRecoveryAgent:
     """Executes the Ingest -> Evaluate -> Draft Claims -> Export Reminders -> Summarize loop."""
 
-    def __init__(self, as_of: Optional[date] = None) -> None:
+    def __init__(self, as_of: Optional[date] = None, language: str = "auto") -> None:
         self.as_of = as_of or date.today()
+        self.language = language
 
     def run(self, records: List[VoucherRecord]) -> AgentRunResult:
         result = AgentRunResult(as_of_date=self.as_of.isoformat(), records=list(records))
@@ -45,13 +46,20 @@ class RightsRecoveryAgent:
         record_map = {r.voucher_id: r for r in records}
         for assess in result.assessments:
             if assess.eligible:
-                packet = build_claim_packet(record_map[assess.voucher_id], assess)
+                packet = build_claim_packet(
+                    record_map[assess.voucher_id], assess, language=self.language
+                )
                 result.claim_packets.append(packet)
 
         result.log(
             "draft_claims",
             f"Generated {len(result.claim_packets)} approval-gated claim packet(s).",
-            {"all_approval_gated": all(p.approval_required and not p.approved for p in result.claim_packets)},
+            {
+                "all_approval_gated": all(
+                    p.approval_required and not p.approved for p in result.claim_packets
+                ),
+                "languages": [p.language for p in result.claim_packets],
+            },
         )
 
         reminders = build_reminders(records, result.assessments)
