@@ -168,16 +168,38 @@ def evaluate_cn_scenario(record: VoucherRecord, as_of: date) -> EligibilityAsses
     if as_of > deadline:
         return result(False, sc.rule_code + "_EXPIRED", 0.0,
                       f"主张窗口已于 {deadline.isoformat()} 届满（{sc.window_days} 天），建议咨询 12315/律师确认时效中断事由。", "high")
-    if not any(bool(record.metadata.get(k)) for k in sc.trigger_keys):
+    def _triggered(v) -> bool:
+        if isinstance(v, bool):
+            return v
+        if isinstance(v, (int, float)):
+            return math.isfinite(v) and v > 0
+        if isinstance(v, str):
+            return v.strip().lower() in ("true", "yes", "1", "是")
+        return False
+
+    if not any(_triggered(record.metadata.get(k)) for k in sc.trigger_keys):
         return result(False, sc.rule_code + "_NO_TRIGGER", 0.0,
                       f"未检测到触发条件（{'/'.join(sc.trigger_keys)}），补充事实后可重新评估。")
     basis = _positive_amount(record, sc.amount_keys)
     if basis is None and sc.ratio_keys:
         used, total = (record.metadata.get(k) for k in sc.ratio_keys)
-        if isinstance(used, (int, float)) and isinstance(total, (int, float)) and total > 0 and 0 <= used < total:
-            basis = record.paid_amount * (total - used) / total
+        if (isinstance(used, (int, float)) and not isinstance(used, bool)
+                and isinstance(total, (int, float)) and not isinstance(total, bool)
+                and math.isfinite(used) and math.isfinite(total) and total > 0):
+            # Fully/over-used prepaid: nothing left to refund. Do NOT fall
+            # back to the full paid amount (RSI round 1 bug).
+            basis = record.paid_amount * max(total - used, 0) / total if used >= 0 else None
     if basis is None:
-        basis = record.paid_amount
+        # Explicit zero/negative amount in metadata means no claim basis;
+        # only fall back to paid_amount when no amount was supplied at all.
+        supplied = [record.metadata.get(k) for k in sc.amount_keys]
+        if any(isinstance(v, (int, float)) and not isinstance(v, bool) for v in supplied):
+            basis = 0.0
+        else:
+            basis = record.paid_amount
+    if basis <= 0:
+        return result(False, sc.rule_code + "_NO_BASIS", 0.0,
+                      "触发条件成立但可主张基数为 0（已消费完毕或金额为零），无可退金额。")
     recovery = min(basis, record.paid_amount) * sc.multiplier
     points = ("索赔话术要点：" + "；".join(sc.claim_points) + "。") if sc.claim_points else ""
     return result(True, sc.rule_code, recovery,

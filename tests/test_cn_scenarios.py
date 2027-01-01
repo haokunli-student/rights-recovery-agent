@@ -53,3 +53,16 @@ def test_batch3_amounts_and_claim_points():
     packet = build_claim_packet(recs["CN-WED-23"], evaluate_voucher(recs["CN-WED-23"], AS_OF))
     assert "第五百八十七条" in packet.body_markdown
     assert packet.approval_required and not packet.approved
+
+
+def test_rsi1_ratio_full_used_and_zero_amount_no_fallback():
+    base = dict(voucher_id="V", category="cn_beauty_card", provider="美容院",
+                item_name="年卡", currency="CNY", paid_amount=1000.0,
+                event_date="2026-12-20")
+    full = VoucherRecord(**base, metadata={"business_closed": True, "used_times": 12, "total_times": 12})
+    a = evaluate_voucher(full, AS_OF)
+    assert not a.eligible and a.estimated_recovery == 0.0
+    zero = VoucherRecord(**base, metadata={"business_closed": True, "unused_amount": 0})
+    assert not evaluate_voucher(zero, AS_OF).eligible
+    strfalse = VoucherRecord(**base, metadata={"business_closed": "false", "unused_amount": 500.0})
+    assert not evaluate_voucher(strfalse, AS_OF).eligible
