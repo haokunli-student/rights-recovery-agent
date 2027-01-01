@@ -11,7 +11,7 @@ AS_OF = date(2027, 1, 1)
 
 def test_all_demo_scenarios_eligible():
     records = load_cn_extended_demo_vouchers()
-    assert len(records) == 43 == len(SCENARIOS)
+    assert len(records) == 55 == len(SCENARIOS)
     for r in records:
         a = evaluate_voucher(r, AS_OF)
         assert a.eligible, (r.voucher_id, a.rule_code)

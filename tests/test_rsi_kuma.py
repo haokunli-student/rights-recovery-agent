@@ -78,3 +78,19 @@ def test_parser_recognizes_all_cn_scenarios() -> None:
             assert rec.category == cat, (kw, rec.category)
     generic = parse_voucher_text("退款\n押金\n日期：2026-12-20\n实付：100元")
     assert generic.category not in SCENARIOS
+
+
+def test_cn_scenario_invalid_date_and_amount_do_not_crash() -> None:
+    from datetime import date
+    from rights_agent.cn_scenarios import evaluate_cn_scenario
+    from rights_agent.models import VoucherRecord
+    base = dict(voucher_id="X", category="cn_auto_renewal", provider="p",
+                item_name="i", currency="CNY", paid_amount=100.0,
+                event_date="2026-12-20",
+                metadata={"auto_renewed_without_notice": True})
+    for bad_date in ("2026-13-40", "not-a-date", "", "2026-02-30", "9999-12-31"):
+        a = evaluate_cn_scenario(VoucherRecord(**{**base, "event_date": bad_date}), date(2027, 1, 1))
+        assert not a.eligible and a.estimated_recovery == 0.0
+    for bad_amt in (float("inf"), float("nan"), -100.0, 0.0, 1e15):
+        a = evaluate_cn_scenario(VoucherRecord(**{**base, "paid_amount": bad_amt}), date(2027, 1, 1))
+        assert not a.eligible and a.estimated_recovery == 0.0

@@ -190,6 +190,56 @@ SCENARIOS: Dict[str, Scenario] = {s.category: s for s in [
              ("驾校培训合同与收据", "培训进度记录", "退费沟通记录"), ratio_keys=("used_lessons", "total_lessons"),
              claim_points=("未培训部分按比例退还", "已发生考试费需驾校举证", "概不退款条款可争议")),
 
+    # --- batch 5: education, elderly, digital, travel ---
+    Scenario("cn_exam_training", "CN_EXAM_TRAINING_REFUND", "考公/考研培训退费（未消课时退还）", 1095,
+             ("refund_refused", "institution_closed", "course_not_delivered"), ("unused_amount",),
+             ("培训合同与付款凭证", "课时消耗记录", "退费沟通记录"), ratio_keys=("used_lessons", "total_lessons"),
+             claim_points=("未消课时按比例退还", "保过承诺未兑现按合同主张", "协议班退费条款显失公平可争议")),
+    Scenario("cn_early_education", "CN_EARLY_EDUCATION_PREPAID", "早教/托育预付退款", 1095,
+             ("institution_closed", "refund_refused", "service_not_provided"), ("unused_amount", "balance"),
+             ("入托/早教合同与付款凭证", "剩余课时/天数记录", "闭园公告或沟通记录"), ratio_keys=("used_lessons", "total_lessons"),
+             claim_points=("未消费课时按比例退还", "机构闭园应全额退未用部分", "涉及未成年人服务更应诚信")),
+    Scenario("cn_elderly_care", "CN_ELDERLY_CARE_PREPAID", "养老机构预付/押金退还", 1095,
+             ("refund_refused", "institution_closed", "service_not_provided"), ("unused_amount", "deposit_amount"),
+             ("入住合同与付款凭证", "退住结算单", "沟通记录"),
+             claim_points=("退住后未消费预付与押金应退还", "扣费项目需合同依据", "老年人权益保护相关规定可援引")),
+    Scenario("cn_game_account", "CN_GAME_ACCOUNT", "游戏账号封禁/抽卡纠纷退款主张", 1095,
+             ("account_banned_unjustified", "gacha_probability_false", "service_terminated"), ("recharge_amount", "unused_amount"),
+             ("账号充值流水", "封禁通知与申诉记录", "抽卡概率公示截图"),
+             claim_points=("封禁需有依据并提供申诉渠道", "停服应退未消费虚拟货币对应金额", "概率公示与实际不符可向监管反映")),
+    Scenario("cn_livestream_tip_minor", "CN_LIVESTREAM_TIP_MINOR", "未成年直播打赏退款（民法典限制民事行为能力）", 1095,
+             ("minor_tipping",), ("tip_amount", "recharge_amount"),
+             ("未成年身份证明（监护人）", "打赏/充值流水", "平台申诉记录"),
+             claim_points=("限制民事行为能力人打赏超出年龄智力范围可撤销", "监护人未追认应返还", "保留设备与账号使用证据")),
+    Scenario("cn_daigou", "CN_DAIGOU_REFUND", "代购/海淘假货或未发货退款", 1095,
+             ("counterfeit", "not_shipped", "not_as_described"), ("claim_amount",),
+             ("代购聊天与转账记录", "商品鉴定证据", "物流记录"),
+             claim_points=("售假可主张退一赔三（消法55条，估算按一倍保守）", "未发货应全额退", "保留卖家身份信息")),
+    Scenario("cn_visa_refusal", "CN_VISA_REFUSAL_REFUND", "签证拒签服务费退费争议", 1095,
+             ("visa_refused", "refund_refused", "service_not_delivered"), ("unused_amount", "service_fee"),
+             ("签证代办合同", "拒签通知", "费用明细与付款凭证"),
+             claim_points=("使馆规费与服务费应区分", "未实际递交应退服务费", "合同拒签不退条款显失公平可争议")),
+    Scenario("cn_scenic_ticket", "CN_SCENIC_TICKET_REFUND", "景区门票闭园/取消退票", 365,
+             ("park_closed", "ticket_unused_refused", "event_cancelled"), ("ticket_amount",),
+             ("购票订单", "闭园/取消公告", "付款凭证"),
+             claim_points=("闭园取消应全额退票", "未使用门票主张退改", "保留公告截图")),
+    Scenario("cn_phone_plan_upgrade", "CN_PHONE_PLAN_UPGRADE", "话费套餐擅自升档/捆绑扣费退费", 1095,
+             ("unauthorized_upgrade", "bundled_charge", "cancel_blocked"), ("overcharged_amount", "charged_amount"),
+             ("套餐变更记录", "话费账单明细", "客服沟通记录"),
+             claim_points=("套餐变更须经用户同意", "擅自升档多收应退还并恢复原套餐", "向工信部申诉渠道同步反映")),
+    Scenario("cn_data_overage", "CN_DATA_OVERAGE_FEE", "流量超额天价扣费争议", 1095,
+             ("overage_without_warning", "overcharged"), ("overcharged_amount", "charged_amount"),
+             ("流量使用与扣费明细", "提醒短信截图（或无提醒证明）", "客服沟通记录"),
+             claim_points=("超额应及时提醒并可封顶", "未提醒产生的高额费用主张减免退还", "要求设置流量封顶")),
+    Scenario("cn_cloud_subscription", "CN_CLOUD_SUBSCRIPTION_REFUND", "云服务/软件订阅自动续费退款", 1095,
+             ("auto_renewed_without_notice", "service_terminated", "refund_refused"), ("renewal_amount", "unused_amount"),
+             ("订阅扣款记录", "续费提醒截图", "未使用证明"),
+             claim_points=("续费前应显著提醒", "停服未用期间按比例退", "要求关闭自动续费并原路退还")),
+    Scenario("cn_homestay_cancel", "CN_HOMESTAY_CANCEL_FEE", "民宿/短租取消全额扣费争议", 365,
+             ("full_charge_on_cancel", "host_cancelled", "not_as_described"), ("charged_amount", "cancel_fee"),
+             ("预订订单与取消政策", "房东取消/房源不符证据", "扣款凭证"),
+             claim_points=("房东取消应全额退并赔偿合理损失主张", "提前多日取消全额扣费显失公平可争议", "房源与描述不符可退")),
+
 ]}
 
 
@@ -203,8 +253,20 @@ def _positive_amount(record: VoucherRecord, keys: tuple) -> Optional[float]:
 
 def evaluate_cn_scenario(record: VoucherRecord, as_of: date) -> EligibilityAssessment:
     sc = SCENARIOS[record.category.lower()]
-    event_dt = date.fromisoformat(str(record.event_date).strip()[:10])
-    deadline = event_dt + timedelta(days=sc.window_days)
+    try:
+        event_dt = date.fromisoformat(str(record.event_date).strip()[:10])
+    except (ValueError, TypeError):
+        return EligibilityAssessment(
+            voucher_id=record.voucher_id, eligible=False,
+            rule_code=sc.rule_code + "_INVALID_DATE", rule_name=sc.rule_name,
+            estimated_recovery=0.0, currency=record.currency, confidence="high",
+            deadline_date=as_of.isoformat(),
+            reasoning="事件日期无法解析，请核对凭证日期后重新评估。",
+            required_evidence=list(sc.evidence))
+    try:
+        deadline = event_dt + timedelta(days=sc.window_days)
+    except OverflowError:
+        deadline = date.max
     evidence: List[str] = list(sc.evidence)
 
     def result(eligible: bool, code: str, amount: float, reasoning: str, confidence: str = "medium"):
@@ -215,6 +277,14 @@ def evaluate_cn_scenario(record: VoucherRecord, as_of: date) -> EligibilityAsses
             deadline_date=deadline.isoformat(), reasoning=reasoning,
             required_evidence=evidence)
 
+    if event_dt > as_of:
+        return result(False, sc.rule_code + "_FUTURE_DATE", 0.0,
+                      "事件日期在评估日之后，请核对凭证日期。", "high")
+    paid = record.paid_amount
+    if (not isinstance(paid, (int, float))) or isinstance(paid, bool) \
+            or not math.isfinite(paid) or paid <= 0 or paid > 1e12:
+        return result(False, sc.rule_code + "_INVALID_AMOUNT", 0.0,
+                      "实付金额无效（非正数、非有限或超出合理范围），请核对凭证金额。", "high")
     if as_of > deadline:
         return result(False, sc.rule_code + "_EXPIRED", 0.0,
                       f"主张窗口已于 {deadline.isoformat()} 届满（{sc.window_days} 天），建议咨询 12315/律师确认时效中断事由。", "high")
@@ -304,6 +374,19 @@ def load_cn_extended_demo_vouchers():
         ("CN-RENOV-41", "cn_renovation_overcharge", "某装修公司", "未经确认增项", 85000.0, {"unauthorized_addon": True, "overcharged_amount": 12000.0}),
         ("CN-UTIL-42", "cn_utility_prepaid", "某燃气公司", "预付余额", 500.0, {"balance_withheld": True, "balance": 386.0}),
         ("CN-DRIVE-43", "cn_driving_school", "某驾校", "C1培训", 4500.0, {"refund_refused": True, "used_lessons": 5, "total_lessons": 20}),
+
+        ("CN-EXAM-44", "cn_exam_training", "某考公培训", "协议班", 26800.0, {"refund_refused": True, "used_lessons": 10, "total_lessons": 60}),
+        ("CN-EARLY-45", "cn_early_education", "某托育机构", "托育年付", 36000.0, {"institution_closed": True, "used_lessons": 40, "total_lessons": 200}),
+        ("CN-ELDER-46", "cn_elderly_care", "某养老院", "入住押金", 50000.0, {"refund_refused": True, "deposit_amount": 50000.0}),
+        ("CN-GACC-47", "cn_game_account", "某游戏公司", "账号封禁", 3000.0, {"account_banned_unjustified": True, "unused_amount": 1200.0}),
+        ("CN-TIP-48", "cn_livestream_tip_minor", "某直播平台", "未成年打赏", 5000.0, {"minor_tipping": True, "tip_amount": 5000.0}),
+        ("CN-DAIGOU-49", "cn_daigou", "某代购", "代购包", 6800.0, {"counterfeit": True}),
+        ("CN-VISA-50", "cn_visa_refusal", "某签证代办", "签证服务费", 1500.0, {"visa_refused": True, "service_fee": 800.0}),
+        ("CN-SCENIC-51", "cn_scenic_ticket", "某景区", "门票", 240.0, {"park_closed": True, "ticket_amount": 240.0}),
+        ("CN-PLAN-52", "cn_phone_plan_upgrade", "某运营商", "套餐升档多收", 199.0, {"unauthorized_upgrade": True, "overcharged_amount": 100.0}),
+        ("CN-DATA-53", "cn_data_overage", "某运营商", "流量超额扣费", 600.0, {"overage_without_warning": True, "overcharged_amount": 550.0}),
+        ("CN-CLOUD-54", "cn_cloud_subscription", "某云服务商", "云盘年费续费", 298.0, {"auto_renewed_without_notice": True, "renewal_amount": 298.0}),
+        ("CN-HOME-55", "cn_homestay_cancel", "某民宿平台", "民宿取消扣费", 900.0, {"host_cancelled": True, "charged_amount": 900.0}),
     ]
     return [VoucherRecord(voucher_id=v, category=c, provider=p, item_name=i, currency="CNY",
                           paid_amount=a, event_date="2026-12-20", metadata=m)
@@ -358,3 +441,18 @@ PARSER_HINTS = {
     "cn_utility_prepaid": (("燃气预付余额", "水电预付余额退", "电费余额不退"), {"余额不退": "balance_withheld", "销户": "account_closed_balance", "重复扣": "duplicate_charge"}),
     "cn_driving_school": (("驾校退费", "驾校学费退"), {"拒退": "refund_refused", "闭店": "school_closed", "未培训": "training_not_provided"}),
 }
+
+PARSER_HINTS.update({
+    "cn_exam_training": (("考公培训退费", "考研培训退费", "协议班退费"), {"拒退": "refund_refused", "闭店": "institution_closed"}),
+    "cn_early_education": (("早教预付退费", "托育退费", "幼儿园预付退"), {"闭园": "institution_closed", "拒退": "refund_refused"}),
+    "cn_elderly_care": (("养老院押金退", "养老机构预付退"), {"拒退": "refund_refused", "闭院": "institution_closed"}),
+    "cn_game_account": (("游戏账号封禁申诉", "游戏停服退款", "抽卡概率造假"), {"封禁": "account_banned_unjustified", "停服": "service_terminated", "概率造假": "gacha_probability_false"}),
+    "cn_livestream_tip_minor": (("未成年直播打赏", "孩子直播打赏"), {"未成年": "minor_tipping"}),
+    "cn_daigou": (("代购售假", "海淘假货", "代购未发货"), {"假货": "counterfeit", "未发货": "not_shipped", "货不对板": "not_as_described"}),
+    "cn_visa_refusal": (("签证拒签退费", "拒签服务费退"), {"拒签": "visa_refused", "拒退": "refund_refused"}),
+    "cn_scenic_ticket": (("景区闭园退票", "景区门票退票"), {"闭园": "park_closed", "取消": "event_cancelled"}),
+    "cn_phone_plan_upgrade": (("套餐擅自升档", "话费套餐被升级", "捆绑套餐扣费"), {"擅自升档": "unauthorized_upgrade", "捆绑": "bundled_charge"}),
+    "cn_data_overage": (("流量超额扣费", "流量天价扣费"), {"未提醒": "overage_without_warning", "超额扣费": "overcharged"}),
+    "cn_cloud_subscription": (("云盘自动续费", "软件订阅自动续费", "云服务续费退款"), {"未提醒": "auto_renewed_without_notice", "停服": "service_terminated", "拒退": "refund_refused"}),
+    "cn_homestay_cancel": (("民宿取消扣全款", "房东取消订单扣费", "短租取消扣费"), {"房东取消": "host_cancelled", "全额扣": "full_charge_on_cancel"}),
+})
