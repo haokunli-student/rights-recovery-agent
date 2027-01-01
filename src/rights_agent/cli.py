@@ -7,7 +7,12 @@ import json
 from datetime import date
 from pathlib import Path
 
-from .evidence_pdf import build_evidence_binder_pdf
+from .evidence_pdf import (
+    build_evidence_binder_html,
+    build_evidence_binder_pdf,
+    contains_cjk,
+    has_reportlab_cjk_support,
+)
 from .orchestrator import RightsRecoveryAgent
 from .parser import (
     load_cn_demo_vouchers,
@@ -69,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--export-pdf-binders",
         action="store_true",
-        help="Also generate standalone claims/<voucher_id>_binder.pdf evidence binders in --out.",
+        help="Also generate claims/<voucher_id>_binder.pdf AND UTF-8 printable claims/<voucher_id>_binder.html in --out.",
     )
     parser.add_argument(
         "--track-db",
@@ -129,17 +134,22 @@ def main() -> None:
         (out_dir / "state.json").write_text(
             json.dumps(result.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8"
         )
+        has_cjk_packet = False
         for packet in result.claim_packets:
             (claims_dir / f"{packet.voucher_id}.md").write_text(
                 f"# {packet.subject}\n\n{packet.body_markdown}\n", encoding="utf-8"
             )
             if args.export_pdf_binders:
-                pdf_bytes = build_evidence_binder_pdf(
-                    record_map[packet.voucher_id],
-                    assess_map[packet.voucher_id],
-                    packet,
+                rec = record_map[packet.voucher_id]
+                assess = assess_map[packet.voucher_id]
+                if contains_cjk(packet.subject + packet.body_markdown):
+                    has_cjk_packet = True
+                (claims_dir / f"{packet.voucher_id}_binder.html").write_text(
+                    build_evidence_binder_html(rec, assess, packet), encoding="utf-8"
                 )
-                (claims_dir / f"{packet.voucher_id}_binder.pdf").write_bytes(pdf_bytes)
+                (claims_dir / f"{packet.voucher_id}_binder.pdf").write_bytes(
+                    build_evidence_binder_pdf(rec, assess, packet)
+                )
 
         for esc in escalations:
             (claims_dir / f"{esc.voucher_id}_escalation.md").write_text(
@@ -148,6 +158,12 @@ def main() -> None:
 
         print(f"Saved Rights Recovery artifacts to: {out_dir}")
         print(f"Estimated recoverable totals: {result.total_recoverable_by_currency}")
+        if args.export_pdf_binders and has_cjk_packet and not has_reportlab_cjk_support():
+            print(
+                "[Tip] Optional `reportlab` is not installed; companion UTF-8 printable HTML binders "
+                "(*_binder.html) were generated for lossless Chinese rendering. "
+                "For native Chinese PDF rendering, run: pip install -e \".[pdf-cjk]\""
+            )
         if escalations:
             print(f"Generated {len(escalations)} overdue escalation draft(s).")
     else:

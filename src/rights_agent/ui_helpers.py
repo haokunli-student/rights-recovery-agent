@@ -1,4 +1,4 @@
-"""Pure-Python helpers for the local Streamlit UI (upload parsing & ZIP/PDF export)."""
+"""Pure-Python helpers for the local Streamlit UI (upload parsing & ZIP/PDF/HTML export)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 from typing import Callable, List, Optional
 
-from .evidence_pdf import build_evidence_binder_pdf
+from .evidence_pdf import build_evidence_binder_html, build_evidence_binder_pdf
 from .models import AgentRunResult, VoucherRecord
 from .parser import SUPPORTED_EXTENSIONS, parse_voucher_text, records_from_dicts
 from .pdf_adapter import extract_text_from_pdf
@@ -54,8 +54,13 @@ def parse_uploaded_file_bytes(
     return [parse_voucher_text(text, voucher_id=path.stem.upper())]
 
 
-def build_claims_zip_bytes(result: AgentRunResult, *, include_pdf_binders: bool = True) -> bytes:
-    """Package summary.md, reminders.ics, state.json, claims/*.md, and optional PDF binders into a ZIP."""
+def build_claims_zip_bytes(
+    result: AgentRunResult,
+    *,
+    include_pdf_binders: bool = True,
+    include_html_binders: bool = True,
+) -> bytes:
+    """Package summary.md, reminders.ics, state.json, claims/*.md, and PDF/HTML evidence binders into a ZIP."""
     record_map = {r.voucher_id: r for r in result.records}
     assess_map = {a.voucher_id: a for a in result.assessments}
 
@@ -72,11 +77,13 @@ def build_claims_zip_bytes(result: AgentRunResult, *, include_pdf_binders: bool 
                 f"claims/{packet.voucher_id}.md",
                 f"# {packet.subject}\n\n{packet.body_markdown}\n",
             )
-            if include_pdf_binders and packet.voucher_id in record_map and packet.voucher_id in assess_map:
-                pdf_bytes = build_evidence_binder_pdf(
-                    record_map[packet.voucher_id],
-                    assess_map[packet.voucher_id],
-                    packet,
-                )
-                zf.writestr(f"claims/{packet.voucher_id}_binder.pdf", pdf_bytes)
+            if packet.voucher_id in record_map and packet.voucher_id in assess_map:
+                rec = record_map[packet.voucher_id]
+                assess = assess_map[packet.voucher_id]
+                if include_html_binders:
+                    html_str = build_evidence_binder_html(rec, assess, packet)
+                    zf.writestr(f"claims/{packet.voucher_id}_binder.html", html_str)
+                if include_pdf_binders:
+                    pdf_bytes = build_evidence_binder_pdf(rec, assess, packet)
+                    zf.writestr(f"claims/{packet.voucher_id}_binder.pdf", pdf_bytes)
     return buf.getvalue()

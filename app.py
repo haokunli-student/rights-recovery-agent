@@ -1,9 +1,10 @@
-"""Local-first Streamlit UI for Personal Rights Recovery Agent (v0.6.0).
+"""Local-first Streamlit UI for Personal Rights Recovery Agent (v0.6.1).
 
 Defaults to China Mainland (中国境内), with one-click switch to International (国外 / 国际).
+Includes UTF-8 printable HTML & optional ReportLab CJK PDF evidence binder exports.
 
 Run locally with:
-    pip install -e ".[ui,pdf]"
+    pip install -e ".[ui,pdf,pdf-cjk]"
     streamlit run app.py
 """
 
@@ -19,7 +20,9 @@ from rights_agent import (
     ClaimTracker,
     RightsRecoveryAgent,
     VoucherRecord,
+    build_evidence_binder_html,
     build_evidence_binder_pdf,
+    has_reportlab_cjk_support,
     load_cn_demo_vouchers,
     load_demo_vouchers,
     load_extended_demo_vouchers,
@@ -115,6 +118,7 @@ def main() -> None:
 
     region, mode, as_of, language, uploaded_files, folder_path, recursive, tracker_db = _render_sidebar()
     is_cn = region == "cn"
+    cjk_pdf_ready = has_reportlab_cjk_support()
 
     if is_cn:
         st.title("🧾 个人隐形权益追回助手（中国境内版）")
@@ -195,6 +199,14 @@ def main() -> None:
         col3.metric("日历截止提醒" if is_cn else "Calendar Reminders", len(result.reminders))
         col4.metric("预计可追回总额" if is_cn else "Est. Recoverable Total", totals_label)
 
+        if not cjk_pdf_ready and any(p.language == "zh" for p in result.claim_packets):
+            st.info(
+                "提示：当前环境未安装可选中文字体 PDF 引擎 `reportlab`，已自动附带 **UTF-8 可打印 HTML 证据本**（浏览器打开即可无损打印/另存为 PDF）；"
+                "如需原生中文 PDF 导出，可运行 `pip install -e \".[pdf-cjk]\"`。"
+                if is_cn
+                else "Tip: Optional `reportlab` is not installed for native Chinese PDF rendering. Use the companion UTF-8 printable HTML binder or install `pip install -e \".[pdf-cjk]\"`."
+            )
+
         st.subheader("一键导出材料" if is_cn else "Export Artifacts")
         dl1, dl2, dl3 = st.columns(3)
         dl1.download_button(
@@ -212,8 +224,8 @@ def main() -> None:
             use_container_width=True,
         )
         dl3.download_button(
-            label="打包全部索赔函 + PDF 证据本 (.zip)" if is_cn else "Download All + PDF Binders (.zip)",
-            data=build_claims_zip_bytes(result, include_pdf_binders=True),
+            label="打包全部索赔函 + HTML/PDF 证据本 (.zip)" if is_cn else "Download All + HTML/PDF Binders (.zip)",
+            data=build_claims_zip_bytes(result, include_pdf_binders=True, include_html_binders=True),
             file_name="rights_recovery_bundle.zip",
             mime="application/zip",
             use_container_width=True,
@@ -270,9 +282,21 @@ def main() -> None:
                     "我已人工核对以上草稿及个人订单信息" if is_cn else "I have reviewed this draft and verified my personal details",
                     key=f"review_{region}_{packet.voucher_id}_{language}",
                 )
-                btn1, btn2 = st.columns(2)
+                edited_packet = type(packet)(**{**packet.to_dict(), "body_markdown": edited_body})
+                html_str = build_evidence_binder_html(
+                    record_map[packet.voucher_id],
+                    assess_map[packet.voucher_id],
+                    edited_packet,
+                )
+                pdf_bytes = build_evidence_binder_pdf(
+                    record_map[packet.voucher_id],
+                    assess_map[packet.voucher_id],
+                    edited_packet,
+                )
+
+                btn1, btn2, btn3 = st.columns(3)
                 btn1.download_button(
-                    label=f"下载话术/索赔函 ({packet.voucher_id}.md)" if is_cn else f"Download {packet.voucher_id}.md",
+                    label=f"下载话术 ({packet.voucher_id}.md)" if is_cn else f"Download {packet.voucher_id}.md",
                     data=f"# {packet.subject}\n\n{edited_body}\n",
                     file_name=f"{packet.voucher_id}.md",
                     mime="text/markdown",
@@ -280,14 +304,17 @@ def main() -> None:
                     use_container_width=True,
                     key=f"dl_md_{region}_{packet.voucher_id}_{language}",
                 )
-                edited_packet = type(packet)(**{**packet.to_dict(), "body_markdown": edited_body})
-                pdf_bytes = build_evidence_binder_pdf(
-                    record_map[packet.voucher_id],
-                    assess_map[packet.voucher_id],
-                    edited_packet,
-                )
                 btn2.download_button(
-                    label=f"下载 PDF 证据合订本 ({packet.voucher_id}_binder.pdf)" if is_cn else f"Download {packet.voucher_id}_binder.pdf",
+                    label=f"下载中文可打印 HTML ({packet.voucher_id}_binder.html)" if is_cn else f"Download {packet.voucher_id}_binder.html",
+                    data=html_str,
+                    file_name=f"{packet.voucher_id}_binder.html",
+                    mime="text/html",
+                    disabled=not reviewed,
+                    use_container_width=True,
+                    key=f"dl_html_{region}_{packet.voucher_id}_{language}",
+                )
+                btn3.download_button(
+                    label=f"下载 PDF 证据本 ({packet.voucher_id}_binder.pdf)" if is_cn else f"Download {packet.voucher_id}_binder.pdf",
                     data=pdf_bytes,
                     file_name=f"{packet.voucher_id}_binder.pdf",
                     mime="application/pdf",

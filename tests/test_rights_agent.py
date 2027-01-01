@@ -1,4 +1,4 @@
-"""Unit tests for the Personal Rights Recovery Agent (v0.6.0 — China Mainland + International)."""
+"""Unit tests for the Personal Rights Recovery Agent (v0.6.1 — CJK PDF & HTML Binders)."""
 
 import builtins
 import io
@@ -18,6 +18,7 @@ from rights_agent import (
     PdfDependencyError,
     RightsRecoveryAgent,
     VoucherRecord,
+    build_evidence_binder_html,
     build_evidence_binder_pdf,
     extract_text_from_pdf,
     load_cn_demo_vouchers,
@@ -150,17 +151,14 @@ def test_china_mainland_demo_rules_and_escalations(tmp_path: Path) -> None:
 
     assert len(result.records) == 6
     assert len(result.claim_packets) == 6
-    # JD(300) + MU(200) + 12306(110.6) + SF(23) + Sanbao(699) + WPS(198) = 1530.6 CNY
     assert result.total_recoverable_by_currency == {"CNY": 1530.6}
     assert all(p.language == "zh" for p in result.claim_packets)
 
-    # Check Sanbao 15-day exchange rule triggered
     assess_by_id = {a.voucher_id: a for a in result.assessments}
     assert assess_by_id["CN-SANBAO-05"].rule_code == "CN_SANBAO_15D_EXCHANGE"
     assert assess_by_id["CN-12306-03"].rule_code == "CN_RAIL_FREE_REFUND"
     assert assess_by_id["CN-SF-04"].rule_code == "CN_EXPRESS_DELAY_ELIGIBLE"
 
-    # Check escalation routing: SF -> 12305, MU -> 12326, JD -> 12315
     tracker = ClaimTracker(tmp_path / "cn_tracker.db")
     for pkt in result.claim_packets:
         tracker.upsert_from_packet(pkt, assess_by_id[pkt.voucher_id], today=as_of)
@@ -173,6 +171,51 @@ def test_china_mainland_demo_rules_and_escalations(tmp_path: Path) -> None:
     assert "12305" in esc_by_id["CN-SF-04"].authority
     assert "12326" in esc_by_id["CN-CAAC-02"].authority
     assert "12315" in esc_by_id["CN-JD-PP-01"].authority
+
+
+def test_cjk_html_binder_and_pdf_reportlab_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    as_of = date(2027, 1, 1)
+    cn_records = load_cn_demo_vouchers()
+    jd_rec = cn_records[0]  # 京东自营 + 索尼耳机
+    jd_assess = evaluate_voucher(jd_rec, as_of=as_of)
+    jd_pkt = build_claim_packet(jd_rec, jd_assess, language="zh")
+
+    # 1) UTF-8 printable HTML binder preserves Chinese losslessly
+    html_binder = build_evidence_binder_html(jd_rec, jd_assess, jd_pkt)
+    assert '<meta charset="utf-8" />' in html_binder
+    assert "权益维权证据合订本" in html_binder
+    assert "索尼 WH-1000XM5 降噪耳机" in html_binder
+    assert "京东自营" in html_binder
+
+    # 2) Custom ReportLab renderer path is invoked when prefer_reportlab=True
+    captured_titles: List[str] = []
+
+    def _fake_reportlab(title: str, lines: List[str]) -> bytes:
+        captured_titles.append(title)
+        assert any("索尼 WH-1000XM5" in line for line in lines)
+        return b"%PDF-1.4\n%reportlab-stsong-light\n%%EOF\n"
+
+    pdf_rl = build_evidence_binder_pdf(
+        jd_rec, jd_assess, jd_pkt, prefer_reportlab=True, reportlab_renderer=_fake_reportlab
+    )
+    assert pdf_rl.startswith(b"%PDF-1.4")
+    assert b"reportlab-stsong-light" in pdf_rl
+    assert len(captured_titles) == 1
+
+    # 3) Missing reportlab gracefully falls back to pure-Python PDF with clear ASCII CJK notice
+    real_import = builtins.__import__
+
+    def _block_reportlab(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name.startswith("reportlab"):
+            raise ImportError("No module named 'reportlab'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _block_reportlab)
+    pdf_fallback = build_evidence_binder_pdf(jd_rec, jd_assess, jd_pkt, prefer_reportlab=True)
+    assert pdf_fallback.startswith(b"%PDF-1.4")
+    assert b"pip install -e" in pdf_fallback
+    assert b"pdf-cjk" in pdf_fallback
+    assert b"*_binder.html" in pdf_fallback
 
 
 def test_china_delivery_and_express_text_parsers() -> None:
@@ -695,6 +738,7 @@ def test_ui_helpers_upload_parsing_and_zip_bundle() -> None:
         assert "state.json" in names
         assert "claims/FLT-EU261-01.md" in names
         assert "claims/FLT-EU261-01_binder.pdf" in names
+        assert "claims/FLT-EU261-01_binder.html" in names
+        assert "claims/SHOP-PP-03_binder.html" in names
         assert "claims/RAIL-SNCF-02.md" in names
-        assert "claims/SHOP-PP-03.md" in names
         assert "claims/WARR-EU-04.md" in names

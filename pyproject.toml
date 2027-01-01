@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rights-recovery-agent"
-version = "0.6.0"
-description = "Local-first personal Rights Recovery Agent with China Mainland-first UI & rules (JD/Taobao price protection, CAAC flights, 12306 rail, SF/express 12305, Sanbao 3-guarantees, delivery, auto-renewal refunds) plus one-click switch to International (EU261/UK261/US-DOT, SNCF/Eurostar/DB, Navigo, Card Perks)."
+version = "0.6.1"
+description = "Local-first personal Rights Recovery Agent with China Mainland-first UI & rules, bilingual CJK PDF & printable HTML evidence binders, batch scanning, SQLite tracker & escalation, Streamlit UI, and MCP server."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -14,9 +14,10 @@ dependencies = []
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
 pdf = ["pypdf>=5.0"]
+pdf-cjk = ["reportlab>=4.0"]
 mcp = ["mcp>=1.2.0"]
 ui = ["streamlit>=1.38.0"]
-all = ["pypdf>=5.0", "mcp>=1.2.0", "streamlit>=1.38.0"]
+all = ["pypdf>=5.0", "reportlab>=4.0", "mcp>=1.2.0", "streamlit>=1.38.0"]
 
 [project.scripts]
 rights-agent = "rights_agent.cli:main"

@@ -1,7 +1,12 @@
 """Local-first personal Rights Recovery Agent."""
 
 from .adapters import ImapVoucherScanner, LiveVerificationService, MultimodalVoucherAdapter
-from .evidence_pdf import build_evidence_binder_pdf
+from .evidence_pdf import (
+    build_evidence_binder_html,
+    build_evidence_binder_pdf,
+    contains_cjk,
+    has_reportlab_cjk_support,
+)
 from .models import (
     AgentRunResult,
     CalendarReminder,
@@ -41,8 +46,11 @@ __all__ = [
     "RightsRecoveryAgent",
     "VerificationResult",
     "VoucherRecord",
+    "build_evidence_binder_html",
     "build_evidence_binder_pdf",
+    "contains_cjk",
     "extract_text_from_pdf",
+    "has_reportlab_cjk_support",
     "load_cn_demo_vouchers",
     "load_demo_vouchers",
     "load_extended_demo_vouchers",
