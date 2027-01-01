@@ -88,7 +88,7 @@ class ClaimTracker:
         notes: Optional[str] = None,
         human_approved: bool = False,
     ) -> ClaimTrackingRecord:
-        norm = status.strip().lower()
+        norm = str(status or "").strip().lower()
         if norm not in VALID_STATUSES:
             raise ValueError(f"Invalid status '{status}'. Valid: {sorted(VALID_STATUSES)}")
         if norm in ("sent", "escalated") and not human_approved:
