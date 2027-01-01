@@ -94,3 +94,21 @@ def test_cn_scenario_invalid_date_and_amount_do_not_crash() -> None:
     for bad_amt in (float("inf"), float("nan"), -100.0, 0.0, 1e15):
         a = evaluate_cn_scenario(VoucherRecord(**{**base, "paid_amount": bad_amt}), date(2027, 1, 1))
         assert not a.eligible and a.estimated_recovery == 0.0
+
+
+def test_export_zip_redacts_pii_everywhere() -> None:
+    import io, zipfile
+    from datetime import date
+    from rights_agent.cn_scenarios import load_cn_extended_demo_vouchers
+    from rights_agent.orchestrator import RightsRecoveryAgent
+    from rights_agent.ui_helpers import build_claims_zip_bytes
+    demos = load_cn_extended_demo_vouchers()[:3]
+    for r in demos:
+        r.provider += " 13800138000 110101199001011234"
+    res = RightsRecoveryAgent(as_of=date(2027, 1, 1), language="zh").run(demos)
+    z = zipfile.ZipFile(io.BytesIO(build_claims_zip_bytes(res)))
+    for name in z.namelist():
+        if name.endswith((".md", ".html", ".ics", ".json")):
+            content = z.read(name).decode("utf-8", "ignore")
+            assert "13800138000" not in content, name
+            assert "110101199001011234" not in content, name

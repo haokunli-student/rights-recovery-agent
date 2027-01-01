@@ -16,6 +16,7 @@ from .evidence_pdf import (
     merge_evidence_binder_pdf,
 )
 from .models import AgentRunResult, VoucherRecord
+from .privacy import redact_pii
 from .ocr_adapter import IMAGE_EXTENSIONS, extract_text_from_image_bytes
 from .parser import SUPPORTED_EXTENSIONS, parse_voucher_text, records_from_dicts
 from .pdf_adapter import extract_text_from_pdf
@@ -87,11 +88,13 @@ def build_claims_zip_bytes(
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("summary.md", result.summary_markdown)
-        zf.writestr("reminders.ics", result.ics_content)
+        # Exported artifacts must not leak raw PII from record fields
+        # (provider/item may contain phone/ID/card typed by the user).
+        zf.writestr("summary.md", redact_pii(result.summary_markdown).redacted_text)
+        zf.writestr("reminders.ics", redact_pii(result.ics_content).redacted_text)
         zf.writestr(
             "state.json",
-            json.dumps(result.to_dict(), indent=2, ensure_ascii=False),
+            redact_pii(json.dumps(result.to_dict(), indent=2, ensure_ascii=False)).redacted_text,
         )
         used_names = set()
         for packet in result.claim_packets:
@@ -103,10 +106,16 @@ def build_claims_zip_bytes(
             used_names.add(safe)
             zf.writestr(
                 f"claims/{safe}.md",
-                f"# {packet.subject}\n\n{packet.body_markdown}\n",
+                redact_pii(f"# {packet.subject}\n\n{packet.body_markdown}\n").redacted_text,
             )
             if packet.voucher_id in record_map and packet.voucher_id in assess_map:
-                rec = record_map[packet.voucher_id]
+                _orig = record_map[packet.voucher_id]
+                rec = VoucherRecord(
+                    voucher_id=_orig.voucher_id, category=_orig.category,
+                    provider=redact_pii(str(_orig.provider)).redacted_text,
+                    item_name=redact_pii(str(_orig.item_name)).redacted_text,
+                    currency=_orig.currency, paid_amount=_orig.paid_amount,
+                    event_date=_orig.event_date, metadata=dict(_orig.metadata))
                 assess = assess_map[packet.voucher_id]
                 if include_html_binders:
                     html_str = build_evidence_binder_html(rec, assess, packet)

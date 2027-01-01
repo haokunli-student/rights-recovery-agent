@@ -629,7 +629,7 @@
             <span id="btnOneClickText">一键生成中国境内 6 场景索赔包</span>
           </button>
           <button id="btnCnExt" class="btn btn-ivory" type="button" style="margin-top:10px">
-            <span>一键演练 55 个中国消费维权场景（预付/押金/定金/续费等）</span>
+            <span>一键演练 65 个中国消费维权场景（预付/押金/定金/续费等）</span>
           </button>
         </div>
       </section>
@@ -1706,7 +1706,7 @@
         state.editedBodies = {}; state.pdfVoucherSources = {};
         renderResult(data.result);
         $("resultsSection").scrollIntoView({ behavior: "smooth", block: "start" });
-        showNotice("已生成 55 个中国消费维权场景索赔包（人工审批后提交）。", "info");
+        showNotice("已生成 65 个中国消费维权场景索赔包（人工审批后提交）。", "info");
       } catch (err) { showNotice(`生成失败：${err.message}`, "warn"); }
       finally { btn.disabled = false; }
     });
