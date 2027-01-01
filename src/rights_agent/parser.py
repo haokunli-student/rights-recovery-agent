@@ -32,6 +32,10 @@ def _extract_first(pattern: str, text: str, default: str = "") -> str:
 
 
 def _detect_currency(text: str) -> str:
+    if any(k in text for k in ("增值税", "发票代码", "销售方名称", "价税合计")):
+        return "CNY"
+    if "zł" in text or "cena_jednostkowa" in text.lower() or re.search(r"\bPLN\b", text, re.I):
+        return "PLN"
     if "£" in text or re.search(r"\bGBP\b", text, re.IGNORECASE):
         return "GBP"
     if "€" in text or re.search(r"\bEUR\b", text, re.IGNORECASE):
@@ -57,7 +61,7 @@ def _extract_paid_amount(text: str) -> float:
     """Extract paid amount without crossing newlines (prevents grabbing unrelated numbers like '10亿token')."""
     amount_str = _extract_first(r"(?:gesamtbetrag|bruttobetrag|rechnungsbetrag)[^\d]{0,20}(\d[\d.,]*\d|\d)", text, default="")
     if not amount_str:
-        amount_str = _extract_first(r"(?:实付款?|应付|合计|paid|total)[^\d\n]{0,16}(\d[\d.,]*\d|\d)", text, default="")
+        amount_str = _extract_first(r"(?<!sub)(?:价税合计|الإجمالي المستحق|الإجمالي|grand\s*total|total\s*due|amount\s*due|balance\s*due|实付款?|应付|合计|paid|total)[^\d\n]{0,16}\n?\s*[€£¥￥$]?\s*(\d[\d.,]*\d|\d)", text, default="")
     # Priority 2: other labeled amounts on the same line
     if not amount_str:
         amount_str = _extract_first(
@@ -78,7 +82,7 @@ def _extract_paid_amount(text: str) -> float:
 
 def _extract_cn_shop_and_item(text: str) -> tuple[str, str]:
     """Best-effort extraction of shop/platform and item title from Taobao/JD/PDD mobile screenshots."""
-    provider = _extract_first(r"(?:store|platform|merchant|平台|商家|店铺)[:：\s]+([^\n,;]+)", text, default="")
+    provider = _extract_first(r"(?:销售方名称|销售方|收款方|卖家|store|platform|merchant|平台|商家|店铺)[:：\s]+([^\n,;]+)", text, default="")
     if not provider:
         shop_match = re.search(
             r"((?:淘宝|天猫|京东|拼多多|苏宁|抖音|小红书)[^\n>]{1,22})",
@@ -95,7 +99,8 @@ def _extract_cn_shop_and_item(text: str) -> tuple[str, str]:
         elif "拼多多" in text:
             provider = "拼多多"
 
-    item_name = _extract_first(r"(?:item|product|商品)[:：\s]+([^\n,;]+)", text, default="")
+    item_name = _extract_first(r"(?:项目名称|项目|item|product|商品)[:：\s]+([^\n,;]+)", text, default="")
+    item_name = re.sub(r"^\*[^*]+\*", "", item_name).strip()
     if not item_name:
         candidates=[]
         for line in text.splitlines():
@@ -149,8 +154,21 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
     currency = _detect_currency(text)
     event_date = _extract_first(r"(\d{4}-\d{2}-\d{2})", text, default="")
     if not event_date:
-        m=re.search(r"\b(\d{2})\.(\d{2})\.(\d{4})\b", text)
-        event_date=f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else "2026-12-28"
+        m=re.search(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b", text)
+        if m:
+            event_date=f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+        else:
+            m=re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", text)
+            if m:
+                a,b=int(m.group(1)),int(m.group(2))
+                # >12 disambiguates; ambiguous: USD receipts are m/d/Y, others d/m/Y
+                if a>12 or (b<=12 and currency!="USD"):
+                    d,mo=a,b
+                else:
+                    mo,d=a,b
+                event_date=f"{m.group(3)}-{mo:02d}-{d:02d}" if 1<=mo<=12 and 1<=d<=31 else "2026-12-28"
+            else:
+                event_date="2026-12-28"
     paid_amount = _extract_paid_amount(text)
 
     vid = voucher_id or _extract_first(
@@ -161,7 +179,7 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
         vid = _extract_first(r"\b(\d{15,22})\b", text, default="VOUCHER-TXT-001")
 
     # China Express / Courier (avoid false-matching Taobao's "查看物流" / "物流签收")
-    if any(k in lowered for k in ("顺丰", "京东物流", "中通", "圆通", "申通", "韵达", "ems", "快递", "运单")):
+    if any(k in lowered for k in ("顺丰", "京东物流", "中通", "圆通", "申通", "韵达", "快递", "运单")) or re.search(r"\bems\b", lowered):
         provider = _extract_first(r"(?:快递|承运商|公司|courier)[:：\s]+([^\n,;]+)", text, default="")
         if not provider:
             for name in ("顺丰速运", "顺丰", "京东物流", "中通", "圆通", "申通", "韵达", "EMS"):
@@ -323,7 +341,7 @@ def parse_voucher_text(text: str, voucher_id: Optional[str] = None) -> VoucherRe
         )
 
     # Rail
-    if any(k in lowered for k in ("12306", "sncf", "tgv", "eurostar", "deutsche bahn", "train", "rail", "ter", "高铁", "动车", "火车")):
+    if any(k in lowered for k in ("12306", "deutsche bahn", "高铁", "动车", "火车")) or re.search(r"\b(sncf|tgv|eurostar|train|rail|ter)\b", lowered):
         provider = _extract_first(r"(?:operator|carrier|铁路)[:：\s]+([^\n,;]+)", text, default="")
         if not provider:
             if any(k in lowered for k in ("12306", "高铁", "动车", "火车")):
@@ -481,6 +499,21 @@ def records_from_table_rows(rows: list[list[str]], source_id: str) -> list[Vouch
             if any(c in h for c in cols): return i
         return None
     di, ai, si, ii = find(_DATE_COLS), find(_AMOUNT_COLS), find(_DESC_COLS), find(_ID_COLS)
+    qi = find(("ilosc","ilość","quantity","qty","数量","件数"))
+    ci = find(("currency","币种","waluta"))
+    ti = find(("input_text","text","内容","ocr_text"))
+    if ai is None and ti is not None:
+        # Benchmark/export tables carrying one document text per row.
+        records=[]
+        for n,row in enumerate(rows[1:1001],1):
+            txt = row[ti] if ti < len(row) else ""
+            if not txt.strip(): continue
+            rec = parse_voucher_text(txt, voucher_id=(row[ii] if ii is not None and ii < len(row) and row[ii] else f"{source_id}-{n}"))
+            if ci is not None and ci < len(row) and re.fullmatch(r"[A-Za-z]{3}", row[ci].strip()):
+                rec.currency = row[ci].strip().upper()
+            rec.metadata = {**(rec.metadata or {}), "source": "table_text_row"}
+            records.append(rec)
+        if records: return records
     if ai is None:
         raise ValueError("no amount column found in table header: " + ",".join(rows[0]))
     records = []
@@ -488,8 +521,14 @@ def records_from_table_rows(rows: list[list[str]], source_id: str) -> list[Vouch
         def cell(i): return row[i] if i is not None and i < len(row) else ""
         amt = _cell_amount(cell(ai))
         if amt is None or amt == 0: continue
+        if qi is not None:
+            qty = _cell_amount(cell(qi))
+            if qty and qty > 0 and any(k in header[ai] for k in ("jednostkowa","unit","单价","cena","price")):
+                amt = round(amt * qty, 2)
         desc = cell(si) or " ".join(c for c in row if c)
         if re.search(r"opening balance|期初余额|账户余额", desc, re.I): continue
+        if amt > 0 and any(k in " ".join(header) for k in ("balance","余额")):
+            continue  # bank statement: positive rows are credits, not expenses
         if amt > 0 and di is not None and re.search(r"payroll|salary|工资|收入|credit|入账|退款到账", desc, re.I):
             continue  # bank-statement income rows are not recoverable expenses
         text = " ".join(c for c in row if c)
@@ -497,8 +536,10 @@ def records_from_table_rows(rows: list[list[str]], source_id: str) -> list[Vouch
         rec.paid_amount = abs(amt)
         d = _norm_date(cell(di)) or _norm_date(text)
         if d: rec.event_date = d
-        if desc and (not rec.item_name or rec.item_name in ("Unknown item","未知商品")):
+        if si is not None and desc:
             rec.item_name = desc[:80]
+        if any(k in " ".join(header) for k in ("cena","produkt","zamowienia")):
+            rec.currency = "PLN"
         if re.search(r"[\u4e00-\u9fff]", text) and rec.currency == "EUR":
             rec.currency = "CNY"
         rec.metadata = {**(rec.metadata or {}), "source": "table_row"}
