@@ -8,13 +8,14 @@ import re
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Sequence
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from .evidence_pdf import (
     build_evidence_binder_html,
     build_evidence_binder_pdf,
     merge_evidence_binder_pdf,
 )
+from .image_binder import merge_claim_with_media
 from .models import AgentRunResult, VoucherRecord
 from .privacy import redact_pii
 from .ocr_adapter import IMAGE_EXTENSIONS, extract_text_from_image_bytes
@@ -90,12 +91,14 @@ def build_claims_zip_bytes(
     include_pdf_binders: bool = True,
     include_html_binders: bool = True,
     attachment_pdfs_by_voucher: Optional[Dict[str, Sequence[bytes]]] = None,
+    attachment_media_by_voucher: Optional[Dict[str, Sequence[Tuple[str, bytes]]]] = None,
     pdf_merger: Optional[Callable[[bytes, Sequence[bytes]], bytes]] = None,
 ) -> bytes:
     """Package summary.md, reminders.ics, state.json, claims/*.md, and PDF/HTML evidence binders into a ZIP."""
     record_map = {r.voucher_id: r for r in result.records}
     assess_map = {a.voucher_id: a for a in result.assessments}
     attachments_map = attachment_pdfs_by_voucher or {}
+    media_map = attachment_media_by_voucher or {}
     merger = pdf_merger or merge_evidence_binder_pdf
 
     buf = io.BytesIO()
@@ -134,8 +137,18 @@ def build_claims_zip_bytes(
                     zf.writestr(f"claims/{safe}_binder.html", html_str)
                 if include_pdf_binders:
                     pdf_bytes = build_evidence_binder_pdf(rec, assess, packet)
+                    media_attachments = list(media_map.get(packet.voucher_id, ()))
                     raw_attachments = list(attachments_map.get(packet.voucher_id, ()))
-                    if raw_attachments:
+                    if media_attachments:
+                        try:
+                            pdf_bytes, _cnt, _warns = merge_claim_with_media(
+                                pdf_bytes,
+                                media_attachments,
+                                pdf_merger=pdf_merger,
+                            )
+                        except RuntimeError:
+                            pass
+                    elif raw_attachments:
                         try:
                             pdf_bytes = merger(pdf_bytes, raw_attachments)
                         except RuntimeError:

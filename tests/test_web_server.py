@@ -298,6 +298,10 @@ def test_web_server_v09_wiring_scenarios_records_bills_and_media_binder(
             assert "65 场景速查填表" in html_body
             assert "修改金额/日期并重算" in html_body
             assert "低置信度时启用本地脱敏 + Ollama 兜底" in html_body
+            assert "一键生成中国境内 6 场景索赔包" not in html_body
+            assert "一键演练 65 个中国消费维权场景" in html_body
+            assert "ledgerFilter" in html_body
+            assert "act-copy" in html_body
 
         # 2) GET /api/scenarios returns all 65 CN scenarios
         with urllib.request.urlopen(f"{base_url}/api/scenarios", timeout=5) as resp:
@@ -376,7 +380,25 @@ def test_web_server_v09_wiring_scenarios_records_bills_and_media_binder(
         assert headers.get("x-rights-pdf-attachments") == "1"
         assert b"%MEDIA_MERGED=1" in merged_pdf
         assert b"%IMG_TO_PDF_receipt.jpg" in merged_pdf
-        assert merge_calls == [1]
+
+        # 6) Export ZIP with attachment_media_by_voucher merges JPG screenshot into binder PDF
+        status, zip_bytes, _ = _post_json(
+            f"{base_url}/api/export-zip",
+            {
+                "records": rec_data["result"]["records"],
+                "as_of": "2027-01-01",
+                "language": "zh",
+                "attachment_media_by_voucher": {
+                    "EDIT-1": [{"name": "receipt.jpg", "content_b64": fake_jpg_b64}]
+                },
+            },
+        )
+        assert status == 200
+        with zipfile.ZipFile(io.BytesIO(zip_bytes), mode="r") as zf:
+            zip_pdf = zf.read("claims/EDIT-1_binder.pdf")
+            assert b"%MEDIA_MERGED=1" in zip_pdf
+            assert b"%IMG_TO_PDF_receipt.jpg" in zip_pdf
+        assert merge_calls == [1, 1]
     finally:
         server.shutdown()
         server.server_close()

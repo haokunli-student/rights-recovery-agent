@@ -278,6 +278,22 @@ def _export_zip_payload(
             if decoded:
                 attachments_by_voucher[str(vid)] = decoded
 
+    raw_media_map = payload.get("attachment_media_by_voucher", {})
+    media_by_voucher: Dict[str, List[Tuple[str, bytes]]] = {}
+    if isinstance(raw_media_map, dict):
+        for vid, items in raw_media_map.items():
+            if not isinstance(items, list):
+                continue
+            parsed_media: List[Tuple[str, bytes]] = []
+            for idx, entry in enumerate(items):
+                if isinstance(entry, dict):
+                    name = str(entry.get("name", f"attachment_{idx}.pdf")).strip() or f"attachment_{idx}.pdf"
+                    raw_b64 = str(entry.get("content_b64", "") or "").strip()
+                    if raw_b64:
+                        parsed_media.append((name, base64.b64decode(raw_b64.encode("ascii"))))
+            if parsed_media:
+                media_by_voucher[str(vid)] = parsed_media
+
     records = records_from_dicts(raw_records)
     agent = RightsRecoveryAgent(as_of=as_of, language=language)
     result = agent.run(records)
@@ -291,6 +307,7 @@ def _export_zip_payload(
         include_pdf_binders=True,
         include_html_binders=True,
         attachment_pdfs_by_voucher=attachments_by_voucher,
+        attachment_media_by_voucher=media_by_voucher,
         pdf_merger=pdf_merger,
     )
 

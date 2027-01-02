@@ -636,15 +636,15 @@
           <div>
             <div class="panel-eyebrow">CHANNEL 02 · INSTANT WORKBENCH</div>
             <h2 class="panel-title" id="oneTitle">一键生成全套维权材料</h2>
-            <p class="panel-desc" id="oneDesc">无需准备文件，立即演练真实高频维权场景，自动计算可追回金额并附真实法律条文。</p>
+            <p class="panel-desc" id="oneDesc">无需准备文件，立即演练覆盖 65 个中国消费维权场景的完整索赔包，自动计算可追回金额并附真实法律条文。</p>
 
             <ul id="scenarioList" class="scenario-list">
-              <li><span class="scenario-bullet"></span>京东自营 30 天保价退差</li>
-              <li><span class="scenario-bullet"></span>国内航班延误（CAAC / 12326）</li>
-              <li><span class="scenario-bullet"></span>12306 停运免手续费退票</li>
-              <li><span class="scenario-bullet"></span>顺丰特快超时退运费（12305）</li>
-              <li><span class="scenario-bullet"></span>国家三包 15 日故障换新</li>
-              <li><span class="scenario-bullet"></span>微信免密续费误扣退款（12315）</li>
+              <li><span class="scenario-bullet"></span>预付卡 / 健身房闭店退费（消法实施条例）</li>
+              <li><span class="scenario-bullet"></span>租房押金拒退（民法典租赁合同）</li>
+              <li><span class="scenario-bullet"></span>直播虚假宣传三倍赔偿（消法第五十五条）</li>
+              <li><span class="scenario-bullet"></span>微信 / 支付宝自动续费误扣退款（12315）</li>
+              <li><span class="scenario-bullet"></span>航班 / 高铁延误与快递超时（12326 / 12305）</li>
+              <li><span class="scenario-bullet"></span>培训 / 医美未消课时按比例退费</li>
             </ul>
           </div>
 
@@ -652,10 +652,7 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M5 12h14m-6-6 6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            <span id="btnOneClickText">一键生成中国境内 6 场景索赔包</span>
-          </button>
-          <button id="btnCnExt" class="btn btn-ivory" type="button" style="margin-top:10px">
-            <span>一键演练 65 个中国消费维权场景（预付/押金/定金/续费等）</span>
+            <span id="btnOneClickText">一键演练 65 个中国消费维权场景</span>
           </button>
         </div>
       </section>
@@ -690,6 +687,9 @@
           </div>
         </div>
 
+        <div style="margin-bottom:10px;">
+          <input id="ledgerFilter" type="search" placeholder="筛选台账：商家 / 商品 / 规则 / 编号" style="width:100%;max-width:360px;padding:7px 11px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:var(--surface);" />
+        </div>
         <div class="ledger-wrap">
           <table class="ledger">
             <thead>
@@ -936,15 +936,15 @@
         dzSub: "所有截图与发票仅在本机内存中通过本地 OCR 解析，绝不上传任何云端",
         btnRunUploadText: "解析已选文件并生成索赔材料",
         oneTitle: "一键生成全套维权材料",
-        oneDesc: "无需准备文件，立即演练中国境内高频维权场景，自动计算可追回金额并嵌入真实中国法条。",
-        btnOneClickText: "一键生成中国境内 6 场景索赔包",
+        oneDesc: "无需准备文件，立即演练覆盖 65 个中国消费维权场景的完整索赔包，自动计算可追回金额并附真实法律条文。",
+        btnOneClickText: "一键演练 65 个中国消费维权场景",
         scenarios: [
-          "京东自营 30 天保价退差",
-          "国内航班延误（CAAC / 12326）",
-          "12306 停运免手续费退票",
-          "顺丰特快超时退运费（12305）",
-          "国家三包 15 日故障换新",
-          "微信免密续费误扣退款（12315）",
+          "预付卡 / 健身房闭店退费（消法实施条例）",
+          "租房押金拒退（民法典租赁合同）",
+          "直播虚假宣传三倍赔偿（消法第五十五条）",
+          "微信 / 支付宝自动续费误扣退款（12315）",
+          "航班 / 高铁延误与快递超时（12326 / 12305）",
+          "培训 / 医美未消课时按比例退费",
         ],
         kpi1: "已扫描凭证",
         kpi2: "可维权 / 提醒项",
@@ -961,6 +961,7 @@
         lawBoxTitle: "已嵌入的真实中国法律法规依据",
         guardrailLabel: "我已人工核对订单号、个人姓名与收款信息（勾选后解锁导出）",
         dlMd: "下载 .md 话术",
+        dlCopy: "复制正文",
         dlHtml: "下载中文可打印 HTML",
         dlPdf: "下载 PDF 证据本",
         dlPdfMerged: "下载合订 PDF（含原件）",
@@ -1026,6 +1027,7 @@
         lawBoxTitle: "Verified Statutory Citations",
         guardrailLabel: "I have reviewed this draft and verified my personal details (unlocks export)",
         dlMd: "Download .md",
+        dlCopy: "Copy Text",
         dlHtml: "Printable HTML",
         dlPdf: "PDF Binder",
         dlPdfMerged: "Merged PDF (with Original)",
@@ -1133,6 +1135,20 @@
       const out = {};
       for (const [vid, fnames] of Object.entries(state.pdfVoucherSources || {})) {
         const list = fnames.map((fn) => state.uploadedPdfB64ByName[fn]).filter(Boolean);
+        if (list.length) out[vid] = list;
+      }
+      return out;
+    }
+
+    function buildAttachmentMediaMapForZip() {
+      const out = {};
+      for (const [vid, fnames] of Object.entries(state.mediaVoucherSources || state.pdfVoucherSources || {})) {
+        const list = fnames
+          .map((fn) => {
+            const b64 = state.uploadedMediaB64ByName[fn] || state.uploadedPdfB64ByName[fn];
+            return b64 ? { name: fn, content_b64: b64 } : null;
+          })
+          .filter(Boolean);
         if (list.length) out[vid] = list;
       }
       return out;
@@ -1359,11 +1375,16 @@
           const updatedRecords = result.records.map((rec) => {
             if (rec.voucher_id !== vid) return rec;
             const meta = { ...(rec.metadata || {}) };
-            if (newCategory !== rec.category) {
-              const sc = state.scenarios.find((s) => s.category === newCategory);
-              if (sc) {
-                if (sc.trigger_keys && sc.trigger_keys.length) meta[sc.trigger_keys[0]] = true;
-                if (sc.amount_keys && sc.amount_keys.length) meta[sc.amount_keys[0]] = newAmount;
+            const sc = state.scenarios.find((s) => s.category === newCategory);
+            if (sc) {
+              if (newCategory !== rec.category && sc.trigger_keys && sc.trigger_keys.length) {
+                meta[sc.trigger_keys[0]] = true;
+              }
+              if (sc.amount_keys && sc.amount_keys.length) {
+                const ak = sc.amount_keys[0];
+                if (newCategory !== rec.category || !(ak in meta) || Number(meta[ak]) === Number(rec.paid_amount)) {
+                  meta[ak] = newAmount;
+                }
               }
             }
             return { ...rec, paid_amount: newAmount, event_date: newDate, category: newCategory, metadata: meta };
@@ -1432,6 +1453,7 @@
                     <span>${escapeHtml(t.guardrailLabel)}</span>
                   </label>
                   <div class="claim-actions">
+                    <button type="button" class="btn btn-outline act-copy" data-vid="${escapeHtml(pkt.voucher_id)}" disabled>${escapeHtml(t.dlCopy)}</button>
                     <button type="button" class="btn btn-outline act-md" data-vid="${escapeHtml(pkt.voucher_id)}" disabled>${escapeHtml(t.dlMd)}</button>
                     <button type="button" class="btn btn-outline act-html" data-vid="${escapeHtml(pkt.voucher_id)}" disabled>${escapeHtml(t.dlHtml)}</button>
                     <button type="button" class="btn btn-outline act-pdf" data-vid="${escapeHtml(pkt.voucher_id)}" disabled>${escapeHtml(hasOrigMedia ? t.dlPdfMerged : t.dlPdf)}</button>
@@ -1451,6 +1473,24 @@
       claimsEl.querySelectorAll(".chk-approve").forEach((chk) => {
         chk.addEventListener("change", () => {
           chk.closest(".claim-card").querySelectorAll(".claim-actions button").forEach((b) => (b.disabled = !chk.checked));
+        });
+      });
+      claimsEl.querySelectorAll(".act-copy").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const vid = btn.dataset.vid;
+          const pkt = result.claim_packets.find((p) => p.voucher_id === vid);
+          const body = state.editedBodies[vid] ?? pkt.body_markdown;
+          try {
+            await navigator.clipboard.writeText(`${pkt.subject}\n\n${body}`);
+            showNotice(
+              state.region === "cn"
+                ? `已复制 ${vid} 索赔函正文，可直接粘贴至 12315 或客服对话框。`
+                : `Copied claim text for ${vid} to clipboard.`,
+              "info"
+            );
+          } catch (err) {
+            showNotice(`复制失败：${err.message}`, "warn");
+          }
         });
       });
       claimsEl.querySelectorAll(".act-md").forEach((btn) => {
@@ -1535,7 +1575,10 @@
       } else {
         const statuses = ["draft", "sent", "follow_up", "escalated", "resolved", "rejected"];
         wrap.innerHTML = `
-          <div class="ledger-wrap">
+          <div style="margin-bottom:10px;">
+          <input id="ledgerFilter" type="search" placeholder="筛选台账：商家 / 商品 / 规则 / 编号" style="width:100%;max-width:360px;padding:7px 11px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:var(--surface);" />
+        </div>
+        <div class="ledger-wrap">
             <table class="ledger">
               <thead>
                 <tr>
@@ -1852,20 +1895,6 @@
       fileInput.value = "";
     });
 
-    $("btnCnExt").addEventListener("click", async () => {
-      const btn = $("btnCnExt"); btn.disabled = true;
-      try {
-        const resp = await fetch("/api/evaluate-demo", { method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({ region: "cn_ext", language: "zh", as_of: "2027-01-01" }) });
-        if (!resp.ok) throw new Error(await resp.text());
-        const data = await resp.json();
-        state.editedBodies = {}; state.pdfVoucherSources = {};
-        renderResult(data.result);
-        $("resultsSection").scrollIntoView({ behavior: "smooth", block: "start" });
-        showNotice("已生成 65 个中国消费维权场景索赔包（人工审批后提交）。", "info");
-      } catch (err) { showNotice(`生成失败：${err.message}`, "warn"); }
-      finally { btn.disabled = false; }
-    });
     $("btnOneClick").addEventListener("click", async () => {
       clearNotice();
       const btn = $("btnOneClick");
@@ -1875,7 +1904,7 @@
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            region: state.region === "cn" ? "cn" : "intl_ext",
+            region: state.region === "cn" ? "cn_ext" : "intl_ext",
             as_of: $("inpDate").value,
             language: $("selLang").value,
           }),
@@ -1884,8 +1913,12 @@
         if (!resp.ok) throw new Error(data.error || "Request failed");
         state.editedBodies = {};
         state.pdfVoucherSources = {};
+        state.mediaVoucherSources = {};
         renderResult(data.result);
         $("resultsSection").scrollIntoView({ behavior: "smooth", block: "start" });
+        if (state.region === "cn") {
+          showNotice(`已生成 ${data.result.claim_packets.length} 个中国消费维权场景索赔包（人工审批后导出/提交）。`, "info");
+        }
       } catch (err) {
         showNotice(`生成失败：${err.message}`, "warn");
       } finally {
@@ -2040,6 +2073,7 @@
             language: $("selLang").value,
             edited_bodies: state.editedBodies,
             attachment_pdfs_by_voucher_b64: buildAttachmentPdfMapForZip(),
+            attachment_media_by_voucher: buildAttachmentMediaMapForZip(),
           }),
         });
         if (!resp.ok) throw new Error(await resp.text());
@@ -2094,6 +2128,28 @@
         showNotice(`场景填表生成失败：${err.message}`, "warn");
       }
     });
+
+    $("ledgerFilter").addEventListener("input", (e) => {
+      const kw = (e.target.value || "").trim().toLowerCase();
+      const rows = $("ledgerBody").querySelectorAll("tr");
+      for (const tr of rows) {
+        if (tr.classList.contains("inline-edit-row")) {
+          if (kw) tr.style.display = "none";
+          continue;
+        }
+        tr.style.display = !kw || tr.textContent.toLowerCase().includes(kw) ? "" : "none";
+      }
+    });
+
+    try {
+      const savedOllama = localStorage.getItem("rights_use_ollama_fallback");
+      if (savedOllama === "1" && $("chkOllamaFallback")) $("chkOllamaFallback").checked = true;
+      $("chkOllamaFallback")?.addEventListener("change", () => {
+        try {
+          localStorage.setItem("rights_use_ollama_fallback", $("chkOllamaFallback").checked ? "1" : "0");
+        } catch (_err) {}
+      });
+    } catch (_err) {}
 
     if (window.location.protocol === "file:") {
       showNotice("提示：当前以本地文件打开预览，请在终端运行 python -m rights_agent.web_server --open 以启用后端解析与 SQLite 追踪。", "info");
