@@ -1,5 +1,7 @@
 # 个人隐形权益追回助手 · Rights Recovery Agent (`v0.9.0`)
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 **中文** | [English](#english)
 
 **100% 本地离线优先、默认适配中国境内（可一键切换国外/国际）**的个人消费维权 Agent —— 自动把平时忘掉的电子发票、淘宝/京东截图、微信/支付宝 CSV 账单、12306 车票、机票与顺丰快递单，转化为**可追回金额、附真实法律条文的人工审批制索赔函、原件物理合订 PDF/HTML 证据本、`.ics` 日历提醒与 14 天超期监管升级投诉函**。
@@ -53,6 +55,10 @@ streamlit run app.py
 # 或启动 MCP Server：
 python -m rights_agent.mcp_server
 ```
+
+## 📄 开源协议
+
+本项目基于 [MIT License](LICENSE) 免费开源。本工具仅提供结构化规则核验与真实法条索引参考，不构成正式法律意见；所有维权函件与证据材料均须人工核对确认后再导出或提交。
 
 ---
 
