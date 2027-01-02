@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>权益追回工作台 · Rights Recovery</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23162B23'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' fill='%23F5F2EB' font-family='serif'%3E%E6%9D%83%3C/text%3E%3C/svg%3E" />
   <style>
     :root {
       --bg: #F5F2EB;
@@ -546,6 +547,10 @@
           <span id="lblDate">评估日</span>
           <input id="inpDate" type="date" value="2027-01-01" />
         </label>
+        <label class="field-inline" title="仅在正则解析低置信度时先本地脱敏，再调用本机 Ollama 补全">
+          <input id="chkOllamaFallback" type="checkbox" style="margin:0;accent-color:var(--accent);" />
+          <span style="white-space:nowrap;">低置信度时启用本地脱敏 + Ollama 兜底</span>
+        </label>
         <span class="local-pill"><span class="local-dot"></span><span id="lblLocal">本地离线运行</span></span>
       </div>
     </div>
@@ -584,7 +589,7 @@
             <p class="panel-desc" id="upDesc">拖入 JPG/PNG 订单截图、电子/扫描版 PDF 发票、12306/航司行程单或 JSON 凭证，支持多文件批量解析。</p>
 
             <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload files">
-              <input id="fileInput" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.md,.json" hidden />
+              <input id="fileInput" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.csv,.xlsx,.xml,.html,.eml,.txt,.md,.json" hidden />
               <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                 <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/>
                 <path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" stroke-linecap="round"/>
@@ -592,18 +597,39 @@
               <div class="dropzone-main" id="dzMain">拖拽文件至此处，或点击选择本地文件</div>
               <div class="dropzone-sub" id="dzSub">所有截图与发票仅在本机内存中通过本地 OCR 解析，绝不上传任何云端</div>
               <div class="format-tags">
-                <span class="format-tag">JPG / PNG 截图（本地 OCR）</span>
-                <span class="format-tag">PDF 发票 / 车票（自动合订）</span>
-                <span class="format-tag">TXT / MD / JSON</span>
+                <span class="format-tag">微信/支付宝 CSV 账单</span>
+                <span class="format-tag">JPG/PNG 截图（OCR + 自动合订）</span>
+                <span class="format-tag">PDF 发票（自动合订）</span>
+                <span class="format-tag">XLSX / XML / EML / HTML / JSON</span>
               </div>
             </div>
 
             <div id="fileQueue" class="file-queue"></div>
           </div>
 
-          <button id="btnRunUpload" class="btn btn-primary" type="button" disabled>
-            <span id="btnRunUploadText">解析已选文件并生成索赔材料</span>
-          </button>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button id="btnRunUpload" class="btn btn-primary" type="button" disabled style="flex:1;min-width:180px;">
+              <span id="btnRunUploadText">解析已选文件并生成索赔材料</span>
+            </button>
+            <button id="btnToggleQuickScenario" class="btn btn-outline" type="button">
+              <span>65 场景速查填表</span>
+            </button>
+          </div>
+          <div id="quickScenarioPanel" style="display:none;margin-top:14px;padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-subtle);">
+            <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:8px;">65 场景速查填表（直接读取 /api/scenarios）</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px;margin-bottom:8px;">
+              <input id="scenarioSearch" type="text" placeholder="搜索关键词（如：预付、押金、医美、续费）" style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;font-size:13px;" />
+              <select id="selQuickScenario" style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;font-size:13px;"></select>
+            </div>
+            <div id="quickScenarioHint" style="font-size:12px;color:var(--ink-muted);margin-bottom:8px;line-height:1.5;"></div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin-bottom:10px;">
+              <input id="qsProvider" type="text" placeholder="商家/平台" style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;font-size:13px;" />
+              <input id="qsItem" type="text" placeholder="商品/服务名称" style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;font-size:13px;" />
+              <input id="qsAmount" type="number" step="0.01" min="0" placeholder="实付金额 (CNY)" style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;font-size:13px;" />
+              <input id="qsDate" type="date" value="2026-12-20" style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;font-size:13px;" />
+            </div>
+            <button id="btnSubmitQuickScenario" class="btn btn-primary" type="button">按所选场景生成索赔材料</button>
+          </div>
         </div>
 
         <div class="panel panel-dark">
@@ -675,6 +701,7 @@
                 <th>判定</th>
                 <th style="text-align:right;">预计可追回</th>
                 <th>截止日期</th>
+                <th>操作</th>
               </tr>
             </thead>
             <tbody id="ledgerBody"></tbody>
@@ -850,7 +877,7 @@
     </section>
 
     <footer class="footer-note">
-      <span>Rights Recovery Agent v0.8.2 · Local-First Consumer Rights Workbench</span>
+      <span>Rights Recovery Agent v0.9.0 · Local-First Consumer Rights Workbench</span>
       <span>本工具提供结构化规则核验与真实法条索引参考，不构成正式法律意见；所有函件与投诉均强制人工审批后方可导出发送。</span>
     </footer>
   </main>
@@ -861,7 +888,10 @@
       activeTab: "workbench",
       stagedFiles: [],
       uploadedPdfB64ByName: {},
+      uploadedMediaB64ByName: {},
       pdfVoucherSources: {},
+      mediaVoucherSources: {},
+      scenarios: [],
       lastResult: null,
       editedBodies: {},
       trackerData: { claims: [], escalations: [] },
@@ -1047,6 +1077,58 @@
       return filenames.map((fname) => state.uploadedPdfB64ByName[fname]).filter((b64) => Boolean(b64));
     }
 
+    function getAttachmentMediaForVoucher(voucherId) {
+      const filenames = state.mediaVoucherSources[voucherId] || state.pdfVoucherSources[voucherId] || [];
+      return filenames
+        .map((fname) => {
+          const b64 = state.uploadedMediaB64ByName[fname] || state.uploadedPdfB64ByName[fname];
+          return b64 ? { name: fname, content_b64: b64 } : null;
+        })
+        .filter(Boolean);
+    }
+
+    function renderQuickScenarioOptions(filterText = "") {
+      const sel = $("selQuickScenario");
+      if (!sel) return;
+      const kw = (filterText || "").trim().toLowerCase();
+      const filtered = state.scenarios.filter(
+        (s) =>
+          !kw ||
+          s.rule_name.toLowerCase().includes(kw) ||
+          s.category.toLowerCase().includes(kw) ||
+          s.rule_code.toLowerCase().includes(kw)
+      );
+      sel.innerHTML = filtered
+        .map((s) => `<option value="${escapeHtml(s.category)}">${escapeHtml(s.rule_name)} (${escapeHtml(s.window_days)}天)</option>`)
+        .join("");
+      updateQuickScenarioHint();
+    }
+
+    function updateQuickScenarioHint() {
+      const hint = $("quickScenarioHint");
+      const sel = $("selQuickScenario");
+      if (!hint || !sel) return;
+      const sc = state.scenarios.find((s) => s.category === sel.value);
+      if (!sc) {
+        hint.textContent = state.scenarios.length ? "未找到匹配场景。" : "正在加载 65 场景目录…";
+        return;
+      }
+      hint.textContent = `规则代码：${sc.rule_code} · 时效：${sc.window_days} 天 · 建议证据：${(sc.evidence || []).join(" / ")}`;
+    }
+
+    async function loadScenarios() {
+      if (window.location.protocol === "file:") return;
+      try {
+        const resp = await fetch("/api/scenarios");
+        if (!resp.ok) return;
+        const data = await resp.json();
+        state.scenarios = data.scenarios || [];
+        renderQuickScenarioOptions($("scenarioSearch")?.value || "");
+      } catch (_err) {
+        // Non-blocking fallback
+      }
+    }
+
     function buildAttachmentPdfMapForZip() {
       const out = {};
       for (const [vid, fnames] of Object.entries(state.pdfVoucherSources || {})) {
@@ -1221,6 +1303,12 @@
               : a.eligible
               ? state.region === "cn" ? "到期提醒" : "Alert"
               : "-";
+          const catOptions = [
+            `<option value="${escapeHtml(r.category)}" selected>${escapeHtml(r.category)}</option>`,
+            ...state.scenarios
+              .filter((s) => s.category !== r.category)
+              .map((s) => `<option value="${escapeHtml(s.category)}">${escapeHtml(s.rule_name)}</option>`),
+          ].join("");
           return `
             <tr>
               <td class="mono">${escapeHtml(a.voucher_id)}</td>
@@ -1230,9 +1318,75 @@
               <td><span class="status-tag ${a.eligible ? "status-ok" : "status-no"}">${a.eligible ? t.statusOk : t.statusNo}</span></td>
               <td class="mono" style="text-align:right;font-weight:600;color:${a.estimated_recovery > 0 ? "var(--accent)" : "var(--ink-muted)"};">${escapeHtml(amountStr)}</td>
               <td class="mono" style="font-size:12px;">${escapeHtml(a.deadline_date || "-")}</td>
+              <td><button type="button" class="btn btn-outline btn-inline-edit" data-vid="${escapeHtml(a.voucher_id)}" style="padding:4px 8px;font-size:12px;white-space:nowrap;">修改金额/日期并重算</button></td>
+            </tr>
+            <tr class="inline-edit-row" data-edit-vid="${escapeHtml(a.voucher_id)}" style="display:none;background:var(--surface-subtle);">
+              <td colspan="8" style="padding:10px 12px;">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <label style="font-size:12px;">金额 <input class="edit-amount" type="number" step="0.01" min="0" value="${escapeHtml(r.paid_amount)}" style="width:100px;padding:4px 6px;border:1px solid var(--border);border-radius:4px;" /></label>
+                  <label style="font-size:12px;">日期 <input class="edit-date" type="date" value="${escapeHtml(r.event_date)}" style="padding:4px 6px;border:1px solid var(--border);border-radius:4px;" /></label>
+                  <label style="font-size:12px;">场景 <select class="edit-category" style="max-width:260px;padding:4px 6px;border:1px solid var(--border);border-radius:4px;">${catOptions}</select></label>
+                  <button type="button" class="btn btn-primary btn-inline-save" data-vid="${escapeHtml(a.voucher_id)}" style="padding:4px 10px;font-size:12px;">确认重算</button>
+                  <button type="button" class="btn btn-outline btn-inline-cancel" data-vid="${escapeHtml(a.voucher_id)}" style="padding:4px 10px;font-size:12px;">取消</button>
+                </div>
+              </td>
             </tr>`;
         })
         .join("");
+
+      $("ledgerBody").querySelectorAll(".btn-inline-edit").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const vid = btn.dataset.vid;
+          const row = $("ledgerBody").querySelector(`.inline-edit-row[data-edit-vid="${CSS.escape(vid)}"]`);
+          if (row) row.style.display = row.style.display === "none" ? "table-row" : "none";
+        });
+      });
+      $("ledgerBody").querySelectorAll(".btn-inline-cancel").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const vid = btn.dataset.vid;
+          const row = $("ledgerBody").querySelector(`.inline-edit-row[data-edit-vid="${CSS.escape(vid)}"]`);
+          if (row) row.style.display = "none";
+        });
+      });
+      $("ledgerBody").querySelectorAll(".btn-inline-save").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const vid = btn.dataset.vid;
+          const row = $("ledgerBody").querySelector(`.inline-edit-row[data-edit-vid="${CSS.escape(vid)}"]`);
+          if (!row) return;
+          const newAmount = Number(row.querySelector(".edit-amount").value || 0);
+          const newDate = row.querySelector(".edit-date").value;
+          const newCategory = row.querySelector(".edit-category").value;
+          const updatedRecords = result.records.map((rec) => {
+            if (rec.voucher_id !== vid) return rec;
+            const meta = { ...(rec.metadata || {}) };
+            if (newCategory !== rec.category) {
+              const sc = state.scenarios.find((s) => s.category === newCategory);
+              if (sc) {
+                if (sc.trigger_keys && sc.trigger_keys.length) meta[sc.trigger_keys[0]] = true;
+                if (sc.amount_keys && sc.amount_keys.length) meta[sc.amount_keys[0]] = newAmount;
+              }
+            }
+            return { ...rec, paid_amount: newAmount, event_date: newDate, category: newCategory, metadata: meta };
+          });
+          try {
+            const resp = await fetch("/api/evaluate-records", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                records: updatedRecords,
+                as_of: $("inpDate").value,
+                language: $("selLang").value,
+              }),
+            });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.error || "Recalculate failed");
+            renderResult(data.result);
+            showNotice(`已更新 ${vid} 并重新核算。`, "info");
+          } catch (err) {
+            showNotice(`重算失败：${err.message}`, "warn");
+          }
+        });
+      });
 
       const claimsEl = $("claimsList");
       claimsEl.innerHTML = result.claim_packets
@@ -1242,8 +1396,8 @@
             pkt.estimated_recovery > 0
               ? `${pkt.currency} ${Number(pkt.estimated_recovery).toFixed(2)}`
               : state.region === "cn" ? "提醒" : "Alert";
-          const hasOrigPdf = getAttachmentPdfsForVoucher(pkt.voucher_id).length > 0;
-          const mergedChipHtml = hasOrigPdf ? `<span class="merged-chip">${escapeHtml(t.mergedChip)}</span>` : "";
+          const hasOrigMedia = getAttachmentMediaForVoucher(pkt.voucher_id).length > 0;
+          const mergedChipHtml = hasOrigMedia ? `<span class="merged-chip">${escapeHtml(t.mergedChip)}</span>` : "";
 
           const lawsHtml =
             pkt.legal_citations && pkt.legal_citations.length
@@ -1280,7 +1434,7 @@
                   <div class="claim-actions">
                     <button type="button" class="btn btn-outline act-md" data-vid="${escapeHtml(pkt.voucher_id)}" disabled>${escapeHtml(t.dlMd)}</button>
                     <button type="button" class="btn btn-outline act-html" data-vid="${escapeHtml(pkt.voucher_id)}" disabled>${escapeHtml(t.dlHtml)}</button>
-                    <button type="button" class="btn btn-outline act-pdf" data-vid="${escapeHtml(pkt.voucher_id)}" disabled>${escapeHtml(hasOrigPdf ? t.dlPdfMerged : t.dlPdf)}</button>
+                    <button type="button" class="btn btn-outline act-pdf" data-vid="${escapeHtml(pkt.voucher_id)}" disabled>${escapeHtml(hasOrigMedia ? t.dlPdfMerged : t.dlPdf)}</button>
                   </div>
                 </div>
               </div>
@@ -1323,6 +1477,8 @@
             if (fmt === "pdf") {
               const attB64 = getAttachmentPdfsForVoucher(vid);
               if (attB64.length) reqPayload.attachment_pdfs_b64 = attB64;
+              const attMedia = getAttachmentMediaForVoucher(vid);
+              if (attMedia.length) reqPayload.attachment_media = attMedia;
             }
             try {
               const resp = await fetch("/api/export-binder", {
@@ -1337,8 +1493,8 @@
               if (fmt === "pdf" && mergedFlag === "true") {
                 showNotice(
                   state.region === "cn"
-                    ? `已自动将 ${attCount} 份原始 PDF 发票/车票物理合并在索赔函后，导出为 ${vid}_binder.pdf。`
-                    : `Merged ${attCount} original PDF attachment(s) behind claim letter into ${vid}_binder.pdf.`,
+                    ? `已自动将 ${attCount} 份原始 PDF / 截图附件物理合订在索赔函后，导出为 ${vid}_binder.pdf。`
+                    : `Merged ${attCount} original PDF/screenshot attachment(s) behind claim letter into ${vid}_binder.pdf.`,
                   "info"
                 );
               }
@@ -1747,9 +1903,14 @@
           state.stagedFiles.map(async (f) => ({ name: f.name, content_b64: await fileToBase64(f) }))
         );
         state.uploadedPdfB64ByName = {};
+        state.uploadedMediaB64ByName = {};
         for (const item of encoded) {
-          if (item.name.toLowerCase().endsWith(".pdf")) {
+          const lower = item.name.toLowerCase();
+          if (lower.endsWith(".pdf")) {
             state.uploadedPdfB64ByName[item.name] = item.content_b64;
+            state.uploadedMediaB64ByName[item.name] = item.content_b64;
+          } else if (/\.(jpg|jpeg|png|webp)$/.test(lower)) {
+            state.uploadedMediaB64ByName[item.name] = item.content_b64;
           }
         }
         const resp = await fetch("/api/evaluate-uploads", {
@@ -1759,19 +1920,34 @@
             files: encoded,
             as_of: $("inpDate").value,
             language: $("selLang").value,
+            use_llm_fallback: Boolean($("chkOllamaFallback")?.checked),
           }),
         });
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.error || "Upload parse failed");
-        if (data.skipped_files && data.skipped_files.length) {
-          showNotice(
-            `已跳过 ${data.skipped_files.length} 个文件：` +
-              data.skipped_files.map((x) => `${x.file} (${x.reason})`).join("；"),
-            "warn"
+        const notices = [];
+        if (data.bill_summaries && data.bill_summaries.length) {
+          notices.push(
+            data.bill_summaries
+              .map((b) => `${b.file} (${b.source}账单): 命中 ${b.matched_count}/${b.total_rows} 条`)
+              .join("；")
           );
+        }
+        if (data.skipped_files && data.skipped_files.length) {
+          notices.push(
+            `已跳过 ${data.skipped_files.length} 个文件：` +
+              data.skipped_files.map((x) => `${x.file} (${x.reason})`).join("；")
+          );
+        }
+        if (data.llm_warnings && data.llm_warnings.length) {
+          notices.push(`Ollama 兜底提示：${data.llm_warnings.join("；")}`);
+        }
+        if (notices.length) {
+          showNotice(notices.join(" | "), data.skipped_files?.length || data.llm_warnings?.length ? "warn" : "info");
         }
         state.editedBodies = {};
         state.pdfVoucherSources = data.pdf_voucher_sources || {};
+        state.mediaVoucherSources = data.media_voucher_sources || data.pdf_voucher_sources || {};
         renderResult(data.result);
         if (data.result.records && data.result.records.length > 0) {
           $("resultsSection").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1873,10 +2049,57 @@
       }
     });
 
+    $("btnToggleQuickScenario").addEventListener("click", () => {
+      const panel = $("quickScenarioPanel");
+      panel.style.display = panel.style.display === "none" ? "block" : "none";
+      if (!state.scenarios.length) loadScenarios();
+    });
+    $("scenarioSearch").addEventListener("input", (e) => renderQuickScenarioOptions(e.target.value));
+    $("selQuickScenario").addEventListener("change", updateQuickScenarioHint);
+    $("btnSubmitQuickScenario").addEventListener("click", async () => {
+      const sc = state.scenarios.find((s) => s.category === $("selQuickScenario").value);
+      if (!sc) return;
+      const paid = Number($("qsAmount").value || 0);
+      const meta = {};
+      if (sc.trigger_keys && sc.trigger_keys.length) meta[sc.trigger_keys[0]] = true;
+      if (sc.amount_keys && sc.amount_keys.length && paid > 0) meta[sc.amount_keys[0]] = paid;
+      const record = {
+        voucher_id: `QS-${Date.now().toString().slice(-6)}`,
+        category: sc.category,
+        provider: $("qsProvider").value.trim() || "涉事商家/平台",
+        item_name: $("qsItem").value.trim() || sc.rule_name,
+        currency: "CNY",
+        paid_amount: paid,
+        event_date: $("qsDate").value || $("inpDate").value,
+        metadata: meta,
+      };
+      try {
+        const resp = await fetch("/api/evaluate-records", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            records: [record],
+            as_of: $("inpDate").value,
+            language: "zh",
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || "Failed");
+        state.editedBodies = {};
+        state.pdfVoucherSources = {};
+        state.mediaVoucherSources = {};
+        renderResult(data.result);
+        $("resultsSection").scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch (err) {
+        showNotice(`场景填表生成失败：${err.message}`, "warn");
+      }
+    });
+
     if (window.location.protocol === "file:") {
       showNotice("提示：当前以本地文件打开预览，请在终端运行 python -m rights_agent.web_server --open 以启用后端解析与 SQLite 追踪。", "info");
     } else {
       loadTracker();
+      loadScenarios();
     }
   </script>
 </body>

@@ -30,17 +30,20 @@ def test_start_server_walks_to_free_port(tmp_path):
     try:
         # Same preferred port again: must walk to the next free one.
         second, port2 = launcher.start_server("127.0.0.1", 18765, db)
+        started = False
         try:
             assert port2 != port1
             thread = threading.Thread(target=second.serve_forever, daemon=True)
             thread.start()
+            started = True
             with urllib.request.urlopen(
                 f"http://127.0.0.1:{port2}/api/health", timeout=5
             ) as resp:
                 health = json.loads(resp.read().decode("utf-8"))
             assert health["status"] == "ok"
         finally:
-            second.shutdown()
+            if started:
+                second.shutdown()
             second.server_close()
     finally:
         first.server_close()

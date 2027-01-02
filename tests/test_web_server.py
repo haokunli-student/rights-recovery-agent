@@ -258,3 +258,125 @@ def test_web_server_tracker_sync_update_and_14day_escalation(tmp_path: Path) -> 
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_web_server_v09_wiring_scenarios_records_bills_and_media_binder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify v0.9 wiring: GET /api/scenarios, POST /api/evaluate-records, WeChat CSV routing, and media binder merge."""
+    import rights_agent.image_binder as image_binder
+
+    monkeypatch.setattr(
+        image_binder,
+        "image_bytes_to_pdf_bytes",
+        lambda data, filename="att.jpg": b"%PDF-1.4\n%IMG_TO_PDF_" + filename.encode("ascii", "ignore") + b"\n%%EOF\n",
+    )
+
+    merge_calls = []
+
+    def _fake_merger(cover_pdf: bytes, attachments: Sequence[bytes]) -> bytes:
+        merge_calls.append(len(attachments))
+        return cover_pdf + b"\n%MEDIA_MERGED=" + str(len(attachments)).encode("ascii") + b"\n" + b"".join(attachments)
+
+    server = create_server(
+        host="127.0.0.1",
+        port=0,
+        tracker_db=tmp_path / "v09.db",
+        pdf_merger=_fake_merger,
+    )
+    port = server.server_address[1]
+    base_url = f"http://127.0.0.1:{port}"
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        # 1) HTML contains v0.9 accept extensions, quick scenario entry, inline recalc button, and Ollama toggle
+        with urllib.request.urlopen(f"{base_url}/", timeout=5) as resp:
+            html_body = resp.read().decode("utf-8")
+            assert resp.status == 200
+            assert ".pdf,.jpg,.jpeg,.png,.webp,.csv,.xlsx,.xml,.html,.eml,.txt,.md,.json" in html_body
+            assert "65 场景速查填表" in html_body
+            assert "修改金额/日期并重算" in html_body
+            assert "低置信度时启用本地脱敏 + Ollama 兜底" in html_body
+
+        # 2) GET /api/scenarios returns all 65 CN scenarios
+        with urllib.request.urlopen(f"{base_url}/api/scenarios", timeout=5) as resp:
+            sc_data = json.loads(resp.read().decode("utf-8"))
+            assert resp.status == 200
+            assert sc_data["count"] == 65
+            assert len(sc_data["scenarios"]) == 65
+
+        # 3) POST /api/evaluate-records recalculates edited voucher records
+        status, rec_raw, _ = _post_json(
+            f"{base_url}/api/evaluate-records",
+            {
+                "records": [
+                    {
+                        "voucher_id": "EDIT-1",
+                        "category": "cn_prepaid_card",
+                        "provider": "星辰健身",
+                        "item_name": "年度健身卡",
+                        "currency": "CNY",
+                        "paid_amount": 1200.0,
+                        "event_date": "2026-12-15",
+                        "metadata": {"business_closed": True, "unused_amount": 800.0},
+                    }
+                ],
+                "as_of": "2027-01-01",
+                "language": "zh",
+            },
+        )
+        assert status == 200
+        rec_data = json.loads(rec_raw.decode("utf-8"))
+        assert rec_data["result"]["total_recoverable_by_currency"] == {"CNY": 800.0}
+
+        # 4) POST /api/evaluate-uploads routes WeChat CSV via detect_cn_bill_source() -> parse_cn_bill_csv()
+        wechat_csv = (
+            "微信支付账单明细\n"
+            "微信昵称：[测试用户]\n"
+            "起始时间：[2026-12-01 00:00:00] 终止时间：[2027-01-01 23:59:59]\n"
+            "----------------------微信支付账单明细列表--------------------\n"
+            "交易时间,交易类型,交易对方,商品,收/支,金额(元),支付方式,当前状态,交易单号,商户单号,备注\n"
+            "2026-12-29 10:20:00,商户消费,WPS超级会员,连续包年自动续费,支出,¥198.00,零钱,支付成功,4200001001,M001,/\n"
+        ).encode("utf-8-sig")
+        status, bill_raw, _ = _post_json(
+            f"{base_url}/api/evaluate-uploads",
+            {
+                "files": [
+                    {
+                        "name": "wechat_202612.csv",
+                        "content_b64": base64.b64encode(wechat_csv).decode("ascii"),
+                    }
+                ],
+                "as_of": "2027-01-01",
+                "language": "zh",
+            },
+        )
+        assert status == 200
+        bill_data = json.loads(bill_raw.decode("utf-8"))
+        assert len(bill_data["bill_summaries"]) == 1
+        assert bill_data["bill_summaries"][0]["source"] == "wechat"
+        assert bill_data["bill_summaries"][0]["matched_count"] == 1
+        assert len(bill_data["result"]["records"]) == 1
+
+        # 5) POST /api/export-binder merges uploaded JPG screenshot via merge_claim_with_media()
+        fake_jpg_b64 = base64.b64encode(b"\xff\xd8\xff\xe0FAKEJPG").decode("ascii")
+        status, merged_pdf, headers = _post_json(
+            f"{base_url}/api/export-binder",
+            {
+                "format": "pdf",
+                "record": rec_data["result"]["records"][0],
+                "assessment": rec_data["result"]["assessments"][0],
+                "packet": rec_data["result"]["claim_packets"][0],
+                "attachment_media": [{"name": "receipt.jpg", "content_b64": fake_jpg_b64}],
+            },
+        )
+        assert status == 200
+        assert headers.get("x-rights-pdf-merged") == "true"
+        assert headers.get("x-rights-pdf-attachments") == "1"
+        assert b"%MEDIA_MERGED=1" in merged_pdf
+        assert b"%IMG_TO_PDF_receipt.jpg" in merged_pdf
+        assert merge_calls == [1]
+    finally:
+        server.shutdown()
+        server.server_close()

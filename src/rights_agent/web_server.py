@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import sys
 import webbrowser
 from datetime import date
 from http import HTTPStatus
@@ -13,15 +14,21 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import parse_qs, urlparse
 
+from .bills_cn import decode_cn_csv_bytes, detect_cn_bill_source, parse_cn_bill_csv
+from .cn_scenarios import SCENARIOS, load_cn_extended_demo_vouchers
 from .evidence_pdf import (
     build_evidence_binder_html,
     build_evidence_binder_pdf,
     has_reportlab_cjk_support,
-    merge_evidence_binder_pdf,
+)
+from .image_binder import merge_claim_with_media
+from .llm_fallback import (
+    LlmFallbackConfig,
+    needs_llm_fallback,
+    parse_with_privacy_llm_fallback,
 )
 from .models import ClaimPacket, EligibilityAssessment, VoucherRecord
-from .ocr_adapter import has_local_ocr_support
-from .cn_scenarios import load_cn_extended_demo_vouchers
+from .ocr_adapter import IMAGE_EXTENSIONS, has_local_ocr_support
 from .orchestrator import RightsRecoveryAgent
 from .parser import (
     load_cn_demo_vouchers,
@@ -42,6 +49,8 @@ DEFAULT_TRACKER_DB = Path("outputs/claims_tracker.db")
 class RightsHTTPServer(ThreadingHTTPServer):
     """ThreadingHTTPServer carrying the local SQLite tracker path and optional test overrides."""
 
+    allow_reuse_address = sys.platform != "win32"
+
     def __init__(
         self,
         server_address: Tuple[str, int],
@@ -49,10 +58,12 @@ class RightsHTTPServer(ThreadingHTTPServer):
         tracker_db_path: Path,
         pdf_merger: Optional[Callable[[bytes, Sequence[bytes]], bytes]] = None,
         ocr_fn: Optional[Callable[[bytes], str]] = None,
+        llm_transport_fn: Optional[Callable[[str, LlmFallbackConfig], str]] = None,
     ) -> None:
         self.tracker_db_path = tracker_db_path
         self.pdf_merger = pdf_merger
         self.ocr_fn = ocr_fn
+        self.llm_transport_fn = llm_transport_fn
         super().__init__(server_address, handler_cls)
 
 
@@ -86,10 +97,49 @@ def _run_demo_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _run_records_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+    raw_records = payload.get("records", [])
+    if not isinstance(raw_records, list) or not raw_records:
+        raise ValueError("No voucher records provided.")
+    language = str(payload.get("language", "auto")).strip().lower()
+    as_of = _parse_date(str(payload.get("as_of", "")))
+    records = records_from_dicts(raw_records)
+    agent = RightsRecoveryAgent(as_of=as_of, language=language)
+    result = agent.run(records)
+    return {
+        "result": result.to_dict(),
+        "skipped_files": [],
+        "pdf_voucher_sources": {},
+        "media_voucher_sources": {},
+        "reportlab_cjk": has_reportlab_cjk_support(),
+        "local_ocr": has_local_ocr_support(),
+    }
+
+
+def _scenarios_payload() -> Dict[str, Any]:
+    items = [
+        {
+            "category": s.category,
+            "rule_code": s.rule_code,
+            "rule_name": s.rule_name,
+            "window_days": s.window_days,
+            "trigger_keys": list(s.trigger_keys),
+            "amount_keys": list(s.amount_keys),
+            "evidence": list(s.evidence),
+            "multiplier": s.multiplier,
+            "ratio_keys": list(s.ratio_keys),
+            "claim_points": list(s.claim_points),
+        }
+        for s in SCENARIOS.values()
+    ]
+    return {"count": len(items), "scenarios": items}
+
+
 def _run_uploads_payload(
     payload: Dict[str, Any],
     *,
     ocr_fn: Optional[Callable[[bytes], str]] = None,
+    llm_transport_fn: Optional[Callable[[str, LlmFallbackConfig], str]] = None,
 ) -> Dict[str, Any]:
     files = payload.get("files", [])
     if not isinstance(files, list) or not files:
@@ -97,21 +147,89 @@ def _run_uploads_payload(
 
     language = str(payload.get("language", "auto")).strip().lower()
     as_of = _parse_date(str(payload.get("as_of", "")))
+    lookback_days = int(payload.get("lookback_days", 30) or 30)
+    use_llm_fallback = bool(payload.get("use_llm_fallback", False))
+    llm_cfg: Optional[LlmFallbackConfig] = None
+    if use_llm_fallback:
+        default_cfg = LlmFallbackConfig()
+        llm_cfg = LlmFallbackConfig(
+            base_url=str(payload.get("llm_base_url") or default_cfg.base_url).strip(),
+            model=str(payload.get("llm_model") or default_cfg.model).strip(),
+            api_key=str(payload.get("llm_api_key") or default_cfg.api_key).strip(),
+        )
 
     records: List[VoucherRecord] = []
     skipped: List[Dict[str, str]] = []
     pdf_voucher_sources: Dict[str, List[str]] = {}
+    media_voucher_sources: Dict[str, List[str]] = {}
+    bill_summaries: List[Dict[str, Any]] = []
+    llm_warnings: List[str] = []
 
     for item in files:
         fname = str(item.get("name", "voucher.txt"))
         b64_data = str(item.get("content_b64", ""))
+        suffix = Path(fname).suffix.lower()
         try:
             raw_bytes = base64.b64decode(b64_data.encode("ascii"))
+            if suffix == ".csv":
+                csv_text = decode_cn_csv_bytes(raw_bytes)
+                bill_source = detect_cn_bill_source(csv_text)
+                if bill_source in ("wechat", "alipay"):
+                    summary = parse_cn_bill_csv(
+                        raw_bytes,
+                        as_of=as_of,
+                        lookback_days=lookback_days,
+                    )
+                    records.extend(summary.records)
+                    bill_summaries.append(
+                        {
+                            "file": fname,
+                            "source": summary.source,
+                            "total_rows": summary.total_rows,
+                            "matched_count": len(summary.records),
+                            "skipped_non_expense": summary.skipped_non_expense,
+                            "skipped_outside_window": summary.skipped_outside_window,
+                            "skipped_unmatched": summary.skipped_unmatched,
+                        }
+                    )
+                    continue
+
             parsed = parse_uploaded_file_bytes(fname, raw_bytes, ocr_fn=ocr_fn)
+
+            if use_llm_fallback and llm_cfg is not None and suffix not in (".csv", ".tsv", ".json", ".xlsx"):
+                raw_text = ""
+                if suffix in (".txt", ".md", ".html", ".htm", ".xml"):
+                    raw_text = decode_cn_csv_bytes(raw_bytes)
+                elif suffix in IMAGE_EXTENSIONS and ocr_fn is not None:
+                    raw_text = ocr_fn(raw_bytes)
+                if raw_text.strip():
+                    enhanced_list: List[VoucherRecord] = []
+                    for rec in parsed:
+                        should_fb, _ = needs_llm_fallback(rec)
+                        if should_fb:
+                            try:
+                                hybrid = parse_with_privacy_llm_fallback(
+                                    raw_text,
+                                    voucher_id=rec.voucher_id,
+                                    config=llm_cfg,
+                                    transport_fn=llm_transport_fn,
+                                )
+                                enhanced_list.append(hybrid.record)
+                            except Exception as exc:
+                                llm_warnings.append(f"{fname}: {exc}")
+                                enhanced_list.append(rec)
+                        else:
+                            enhanced_list.append(rec)
+                    parsed = enhanced_list
+
             records.extend(parsed)
-            if Path(fname).suffix.lower() == ".pdf":
+            if suffix == ".pdf":
                 for rec in parsed:
                     pdf_voucher_sources.setdefault(rec.voucher_id, []).append(fname)
+                    media_voucher_sources.setdefault(rec.voucher_id, []).append(fname)
+            elif suffix in IMAGE_EXTENSIONS:
+                for rec in parsed:
+                    media_voucher_sources.setdefault(rec.voucher_id, []).append(fname)
         except Exception as exc:
             skipped.append({"file": fname, "reason": str(exc)})
 
@@ -121,6 +239,9 @@ def _run_uploads_payload(
         "result": result.to_dict(),
         "skipped_files": skipped,
         "pdf_voucher_sources": pdf_voucher_sources,
+        "media_voucher_sources": media_voucher_sources,
+        "bill_summaries": bill_summaries,
+        "llm_warnings": llm_warnings,
         "reportlab_cjk": has_reportlab_cjk_support(),
         "local_ocr": has_local_ocr_support(),
     }
@@ -190,18 +311,34 @@ def _export_binder_payload(
 
     if fmt == "pdf":
         cover_pdf = build_evidence_binder_pdf(record, assessment, packet)
-        attachments = _decode_b64_list(payload.get("attachment_pdfs_b64", []))
+        attachments: List[Tuple[str, bytes]] = []
+        raw_media = payload.get("attachment_media", [])
+        if isinstance(raw_media, list) and raw_media:
+            for idx, entry in enumerate(raw_media):
+                if isinstance(entry, dict):
+                    name = str(entry.get("name", f"attachment_{idx}.pdf")).strip() or f"attachment_{idx}.pdf"
+                    raw_b64 = str(entry.get("content_b64", "") or "").strip()
+                    if raw_b64:
+                        attachments.append((name, base64.b64decode(raw_b64.encode("ascii"))))
+        else:
+            for idx, raw_bytes in enumerate(_decode_b64_list(payload.get("attachment_pdfs_b64", []))):
+                attachments.append((f"attachment_{idx}.pdf", raw_bytes))
+
         extra_headers: Dict[str, str] = {
             "X-Rights-Pdf-Merged": "false",
             "X-Rights-Pdf-Attachments": "0",
         }
         final_pdf = cover_pdf
         if attachments:
-            merger = pdf_merger or merge_evidence_binder_pdf
             try:
-                final_pdf = merger(cover_pdf, attachments)
-                extra_headers["X-Rights-Pdf-Merged"] = "true"
-                extra_headers["X-Rights-Pdf-Attachments"] = str(len(attachments))
+                final_pdf, merged_count, _warnings = merge_claim_with_media(
+                    cover_pdf,
+                    attachments,
+                    pdf_merger=pdf_merger,
+                )
+                if merged_count > 0:
+                    extra_headers["X-Rights-Pdf-Merged"] = "true"
+                    extra_headers["X-Rights-Pdf-Attachments"] = str(merged_count)
             except RuntimeError:
                 final_pdf = cover_pdf
         return final_pdf, "application/pdf", f"{record.voucher_id}_binder.pdf", extra_headers
@@ -372,13 +509,18 @@ class RightsRequestHandler(BaseHTTPRequestHandler):
             self._send_json(
                 {
                     "status": "ok",
-                    "version": "0.8.2",
+                    "version": "0.9.0",
                     "reportlab_cjk": has_reportlab_cjk_support(),
                     "local_ocr": has_local_ocr_support(),
                     "tracker_db": str(self.server.tracker_db_path),
                     "refusal_scenarios": REFUSAL_SCENARIOS,
+                    "scenario_count": len(SCENARIOS),
                 }
             )
+            return
+
+        if path == "/api/scenarios":
+            self._send_json(_scenarios_payload())
             return
 
         if path == "/api/tracker":
@@ -407,8 +549,17 @@ class RightsRequestHandler(BaseHTTPRequestHandler):
             if path == "/api/evaluate-demo":
                 self._send_json(_run_demo_payload(payload))
                 return
+            if path == "/api/evaluate-records":
+                self._send_json(_run_records_payload(payload))
+                return
             if path == "/api/evaluate-uploads":
-                self._send_json(_run_uploads_payload(payload, ocr_fn=self.server.ocr_fn))
+                self._send_json(
+                    _run_uploads_payload(
+                        payload,
+                        ocr_fn=self.server.ocr_fn,
+                        llm_transport_fn=self.server.llm_transport_fn,
+                    )
+                )
                 return
             if path == "/api/export-zip":
                 zip_bytes = _export_zip_payload(payload, pdf_merger=self.server.pdf_merger)
@@ -450,6 +601,7 @@ def create_server(
     tracker_db: str | Path = DEFAULT_TRACKER_DB,
     pdf_merger: Optional[Callable[[bytes, Sequence[bytes]], bytes]] = None,
     ocr_fn: Optional[Callable[[bytes], str]] = None,
+    llm_transport_fn: Optional[Callable[[str, LlmFallbackConfig], str]] = None,
 ) -> RightsHTTPServer:
     return RightsHTTPServer(
         (host, port),
@@ -457,6 +609,7 @@ def create_server(
         Path(tracker_db),
         pdf_merger=pdf_merger,
         ocr_fn=ocr_fn,
+        llm_transport_fn=llm_transport_fn,
     )
 
 
