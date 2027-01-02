@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rights-recovery-agent"
-version = "0.8.2"
+version = "0.9.0"
 description = "Local-first personal Rights Recovery Agent with JPG/PNG & scanned-PDF local OCR, Taobao/JD 7-day no-reason return, automatic PDF binder merging, PII redaction, refusal counter-attack playbooks, verified PRC legal citations, SQLite tracker, editorial HTML workbench, and MCP server."
 readme = "README.md"
 requires-python = ">=3.10"

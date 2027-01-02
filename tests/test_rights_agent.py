@@ -1,4 +1,4 @@
-"""Unit tests for the Personal Rights Recovery Agent (v0.8.2)."""
+"""Unit tests for the Personal Rights Recovery Agent (v0.9.0)."""
 
 import builtins
 import io
