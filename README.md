@@ -1,5 +1,6 @@
 # 个人隐形权益追回助手 · Rights Recovery Agent (`v0.9.0`)
 
+[![Build Windows EXE](https://github.com/haokunli-student/rights-recovery-agent/actions/workflows/build-exe.yml/badge.svg)](https://github.com/haokunli-student/rights-recovery-agent/actions/workflows/build-exe.yml)
 [![Release v0.9.0](https://img.shields.io/badge/Release-v0.9.0%20Windows%20EXE-2563eb.svg)](https://github.com/haokunli-student/rights-recovery-agent/releases/tag/v0.9.0)
 [![Tests](https://img.shields.io/badge/tests-70%20automated-brightgreen.svg)](tests/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
