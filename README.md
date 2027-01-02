@@ -1,8 +1,16 @@
 # 个人隐形权益追回助手 · Rights Recovery Agent (`v0.9.0`)
 
+[![Release v0.9.0](https://img.shields.io/badge/Release-v0.9.0%20Windows%20EXE-2563eb.svg)](https://github.com/haokunli-student/rights-recovery-agent/releases/tag/v0.9.0)
+[![Tests](https://img.shields.io/badge/tests-70%20automated-brightgreen.svg)](tests/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 **中文** | [English](#english)
+
+> **English Summary:** A **100% local-first consumer rights recovery agent** (65 Mainland China statutory scenarios + one-click EU/UK/US international mode: EU261, UK261, US DOT, SNCF G30, Navigo, credit-card warranties). Parses e-invoices, order screenshots (RapidOCR + optional PII-redacted local Ollama), and WeChat/Alipay CSV bills into recoverable-amount estimates, statute-backed approval-gated claim letters, merged PDF evidence binders, `.ics` reminders, and 14-day regulatory escalation drafts (12315/12305/12326/MTV/ECC) — with **70 automated tests** and a **standalone Windows `.exe` release ([Download `v0.9.0` →](https://github.com/haokunli-student/rights-recovery-agent/releases/download/v0.9.0/RightsRecovery-Windows.zip))**.
+
+> **⬇️ Windows 免安装双击版下载（`v0.9.0`，无需 Python 环境）：**
+> - **直接下载安装包**：[`RightsRecovery-Windows.zip`（v0.9.0，含 `.exe` 主程序）](https://github.com/haokunli-student/rights-recovery-agent/releases/download/v0.9.0/RightsRecovery-Windows.zip)
+> - **发布说明与校验信息**：[GitHub Release `v0.9.0`](https://github.com/haokunli-student/rights-recovery-agent/releases/tag/v0.9.0)（解压后双击运行 `.exe` 即可自动打开本地工作台 `http://127.0.0.1:8765`）
 
 **100% 本地离线优先、默认适配中国境内（可一键切换国外/国际）**的个人消费维权 Agent —— 自动把平时忘掉的电子发票、淘宝/京东截图、微信/支付宝 CSV 账单、12306 车票、机票与顺丰快递单，转化为**可追回金额、附真实法律条文的人工审批制索赔函、原件物理合订 PDF/HTML 证据本、`.ics` 日历提醒与 14 天超期监管升级投诉函**。
 
@@ -27,7 +35,11 @@
 
 ## 🚀 快速启动
 
-### 方式一：本地精致 HTML 工作台（推荐）
+### 方式零：Windows 一键免安装版（推荐非开发者 / 快速体验）
+
+从 [GitHub Releases `v0.9.0`](https://github.com/haokunli-student/rights-recovery-agent/releases/tag/v0.9.0) 直接下载 [`RightsRecovery-Windows.zip`](https://github.com/haokunli-student/rights-recovery-agent/releases/download/v0.9.0/RightsRecovery-Windows.zip)，解压后双击 `.exe` 即可在浏览器中启动完整本地工作台（无需安装 Python）。
+
+### 方式一：本地精致 HTML 工作台（源码运行）
 
 ```bash
 git pull origin main
@@ -78,6 +90,12 @@ A **100% local-first consumer rights recovery agent** (Mainland China rules by d
 - **SQLite Claim Tracker, Refusal Counter-Attack & Reversible PII Redactor**: Auto-drafts **12315 / 12305 / 12326 / MTV / ECC** escalations after 14 overdue days or rejections, counters canned excuses with statutory citations, and masks/restores IDs, phone numbers, bank cards, and IBANs strictly in memory.
 
 ## 🚀 Quickstart
+
+### Option 0: Windows Standalone `.exe` (No Python Required)
+
+Download [`RightsRecovery-Windows.zip` (`v0.9.0`)](https://github.com/haokunli-student/rights-recovery-agent/releases/download/v0.9.0/RightsRecovery-Windows.zip) from the [v0.9.0 Release page](https://github.com/haokunli-student/rights-recovery-agent/releases/tag/v0.9.0), unzip, and double-click the `.exe` to launch the local workbench at `http://127.0.0.1:8765`.
+
+### Option 1: From Source
 
 ```bash
 git pull origin main
